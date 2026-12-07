@@ -24,11 +24,15 @@ export function assertCurrentCommand(input: {
   commandPhaseInstanceId: string | undefined;
   currentVersion: number;
   expectedVersion: number;
+  allowVersionDrift?: boolean;
 }): void {
   if (input.commandPhaseInstanceId !== input.currentPhaseInstanceId) {
     throw new CommandGuardError("INVALID_PHASE");
   }
-  if (input.expectedVersion !== input.currentVersion) {
+  const staleVersion = input.allowVersionDrift
+    ? input.expectedVersion > input.currentVersion
+    : input.expectedVersion !== input.currentVersion;
+  if (staleVersion) {
     throw new CommandGuardError("STALE_STATE");
   }
 }

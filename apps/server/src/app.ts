@@ -7,6 +7,7 @@ import { registerAuthRoutes } from "./auth/routes.js";
 import { AdminSessionStore } from "./auth/session-store.js";
 import type { AppConfig } from "./config/env.js";
 import { registerHealthRoutes } from "./http/health.js";
+import { GameService } from "./game/game-service.js";
 import { RealtimeGateway } from "./realtime/gateway.js";
 import { RoomConfirmationStore } from "./room/confirmation-store.js";
 import { RoomRepository } from "./room/repository.js";
@@ -68,10 +69,13 @@ export async function buildApp(config: AppConfig): Promise<FastifyInstance> {
   const sessions = new AdminSessionStore();
   const rooms = new RoomRepository();
   const confirmations = new RoomConfirmationStore();
-  const realtime = new RealtimeGateway(app, rooms, sessions);
+  const games = new GameService(rooms);
+  const realtime = new RealtimeGateway(app, rooms, sessions, games);
+  games.setBroadcaster((room) => realtime.broadcastRoom(room));
+  app.addHook("onClose", async () => games.dispose());
   await registerAuthRoutes(app, { passwordHash: config.adminPasswordHash, sessions });
   await registerRoomRoutes(app, rooms, sessions, confirmations, (room) =>
-    realtime.broadcastRoom(room),
+    games.publishExternalChange(room),
   );
   await registerSessionRoutes(app, sessions, rooms);
   return app;

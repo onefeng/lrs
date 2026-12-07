@@ -1,8 +1,16 @@
 import type { FastifyInstance } from "fastify";
 import { Server as SocketServer, type Socket } from "socket.io";
+import { ZodError } from "zod";
+
+import {
+  audioReadyPayloadSchema,
+  clientCommandSchema,
+  playerActionPayloadSchema,
+} from "@lrs/protocol";
 
 import { ADMIN_SESSION_COOKIE } from "../auth/routes.js";
 import type { AdminSessionStore } from "../auth/session-store.js";
+import type { GameCommandAck, GameService } from "../game/game-service.js";
 import { projectForJudge, projectForPlayer } from "../projection/room.js";
 import type { PlayerRecord, RoomRecord, RoomRepository } from "../room/repository.js";
 
@@ -15,6 +23,8 @@ type SocketAuth = {
   resumeToken?: unknown;
 };
 
+type Acknowledge = (response: GameCommandAck) => void;
+
 export class RealtimeGateway {
   readonly #io: SocketServer;
   readonly #playerConnections = new Map<string, number>();
@@ -23,6 +33,7 @@ export class RealtimeGateway {
     app: FastifyInstance,
     private readonly rooms: RoomRepository,
     private readonly sessions: AdminSessionStore,
+    private readonly games: GameService,
   ) {
     this.#io = new SocketServer(app.server, {
       serveClient: false,
@@ -64,6 +75,7 @@ export class RealtimeGateway {
     socket.emit("session.principal", { kind: principal.kind });
 
     if (principal.kind === "judge") {
+      this.#registerJudgeCommands(app, socket);
       const room = this.rooms.getActive();
       if (room !== null) {
         void socket.join(this.#judgeRoom(room.roomId));
@@ -74,6 +86,7 @@ export class RealtimeGateway {
 
     if (principal.kind !== "player") return;
     const { room, player } = principal;
+    this.#registerPlayerCommands(app, socket, player.id);
     void socket.join(this.#playerRoom(player.id));
     const connectionCount = (this.#playerConnections.get(player.id) ?? 0) + 1;
     this.#playerConnections.set(player.id, connectionCount);
@@ -91,6 +104,63 @@ export class RealtimeGateway {
       const disconnectedRoom = this.rooms.setPlayerOnline(room.roomId, player.id, false);
       if (disconnectedRoom !== null) this.broadcastRoom(disconnectedRoom);
     });
+  }
+
+  #registerJudgeCommands(app: FastifyInstance, socket: Socket): void {
+    socket.on("judge.audio_ready", (raw: unknown, acknowledge?: Acknowledge) => {
+      void this.#handle(app, acknowledge, async () => {
+        const command = clientCommandSchema.parse(raw);
+        const payload = audioReadyPayloadSchema.parse(command.payload);
+        return this.games.setAudioReady(command, payload.ready);
+      });
+    });
+    socket.on("judge.game_start", (raw: unknown, acknowledge?: Acknowledge) => {
+      void this.#handle(app, acknowledge, () => this.games.start(clientCommandSchema.parse(raw)));
+    });
+    socket.on("judge.audio_completed", (raw: unknown, acknowledge?: Acknowledge) => {
+      void this.#handle(app, acknowledge, () =>
+        this.games.advanceAudio(clientCommandSchema.parse(raw)),
+      );
+    });
+    socket.on("judge.pause", (raw: unknown, acknowledge?: Acknowledge) => {
+      void this.#handle(app, acknowledge, () => this.games.pause(clientCommandSchema.parse(raw)));
+    });
+    socket.on("judge.resume", (raw: unknown, acknowledge?: Acknowledge) => {
+      void this.#handle(app, acknowledge, () => this.games.resume(clientCommandSchema.parse(raw)));
+    });
+  }
+
+  #registerPlayerCommands(app: FastifyInstance, socket: Socket, playerId: string): void {
+    socket.on("player.action", (raw: unknown, acknowledge?: Acknowledge) => {
+      void this.#handle(app, acknowledge, async () => {
+        const command = clientCommandSchema.parse(raw);
+        const action = playerActionPayloadSchema.parse(command.payload);
+        return this.games.submitAction(playerId, command, action);
+      });
+    });
+  }
+
+  async #handle(
+    app: FastifyInstance,
+    acknowledge: Acknowledge | undefined,
+    operation: () => Promise<GameCommandAck>,
+  ): Promise<void> {
+    try {
+      acknowledge?.(await operation());
+    } catch (error) {
+      if (error instanceof ZodError) {
+        acknowledge?.({
+          ok: false,
+          error: { code: "VALIDATION_ERROR", message: "请求参数不合法" },
+        });
+        return;
+      }
+      app.log.error({ err: error }, "Unhandled realtime command error");
+      acknowledge?.({
+        ok: false,
+        error: { code: "INTERNAL_ERROR", message: "服务器内部错误" },
+      });
+    }
   }
 
   #judgeRoom(roomId: string): string {

@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { gameConfigSchema, roomIdSchema } from "../src/index.js";
+import {
+  audioReadyPayloadSchema,
+  gameConfigSchema,
+  playerActionPayloadSchema,
+  roomIdSchema,
+} from "../src/index.js";
 
 describe("protocol schemas", () => {
   it("accepts a valid room id", () => {
@@ -22,5 +27,16 @@ describe("protocol schemas", () => {
       speechSeconds: 120,
       voteSeconds: 30,
     });
+  });
+
+  it("validates realtime command payloads", () => {
+    expect(audioReadyPayloadSchema.parse({ ready: true })).toEqual({ ready: true });
+    expect(playerActionPayloadSchema.parse({ type: "wolf", target: null })).toEqual({
+      type: "wolf",
+      target: null,
+    });
+    expect(() =>
+      playerActionPayloadSchema.parse({ type: "witch", action: { type: "poison", target: 9 } }),
+    ).toThrow();
   });
 });

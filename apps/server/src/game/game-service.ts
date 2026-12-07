@@ -1,0 +1,257 @@
+import type {
+  ApiError,
+  ClientCommand,
+  ErrorCode,
+  PlayerActionPayload,
+  RoomId,
+} from "@lrs/protocol";
+
+import { RoomRepositoryError, type RoomRecord, type RoomRepository } from "../room/repository.js";
+import { SerialCommandQueue } from "./engine/command-queue.js";
+import { DeadlineScheduler } from "./engine/deadline-scheduler.js";
+import {
+  assertCurrentCommand,
+  CommandGuardError,
+  CommandResultCache,
+} from "./engine/idempotency.js";
+import { RoundMachine, RoundMachineError } from "./round-machine.js";
+
+export type GameCommandResult = {
+  roomId: RoomId;
+  version: number;
+  phase: string | null;
+  phaseInstanceId: string | null;
+  deadlineAt: number | null;
+};
+
+export type GameCommandAck = { ok: true; data: GameCommandResult } | { ok: false; error: ApiError };
+
+type RoomRuntime = {
+  queue: SerialCommandQueue;
+  results: CommandResultCache;
+  scheduler: DeadlineScheduler;
+};
+
+type ExecuteOptions = {
+  requirePhase?: boolean;
+  allowVersionDrift?: boolean;
+};
+
+const errorMessages: Record<ErrorCode, string> = {
+  INTERNAL_ERROR: "服务器内部错误",
+  VALIDATION_ERROR: "请求参数不合法",
+  ROUTE_NOT_FOUND: "请求的资源不存在",
+  UNAUTHORIZED: "请先登录",
+  FORBIDDEN: "当前身份无权执行此操作",
+  ROOM_NOT_FOUND: "房间不存在",
+  ROOM_ALREADY_EXISTS: "已有活动房间",
+  ROOM_FULL: "房间人数已满",
+  ROOM_NOT_FULL: "房间人数未满",
+  ROOM_ALREADY_STARTED: "游戏已经开始",
+  ROOM_CLOSED: "房间已经关闭",
+  GAME_NOT_STARTED: "游戏尚未开始",
+  INVALID_PHASE: "当前阶段不接受此操作",
+  ACTION_ALREADY_SUBMITTED: "本阶段已经提交过操作",
+  INVALID_TARGET: "目标不合法",
+  INVALID_ACTION: "操作不合法",
+  STALE_STATE: "客户端状态已过期，请刷新后重试",
+  AUDIO_NOT_READY: "请先确认法官端语音可用",
+  PLAYERS_NOT_READY: "玩家尚未全部准备",
+  INVALID_CREDENTIALS: "用户名或密码错误",
+  CONFIRMATION_REQUIRED: "需要二次确认",
+  CONFIRMATION_INVALID: "确认已失效",
+};
+
+export class GameService {
+  readonly #runtimes = new Map<RoomId, RoomRuntime>();
+  #broadcast: (room: RoomRecord) => void = () => undefined;
+
+  constructor(
+    private readonly rooms: RoomRepository,
+    private readonly machine = new RoundMachine(),
+    private readonly schedulerFactory: () => DeadlineScheduler = () => new DeadlineScheduler(),
+  ) {}
+
+  setBroadcaster(broadcast: (room: RoomRecord) => void): void {
+    this.#broadcast = broadcast;
+  }
+
+  publishExternalChange(room: RoomRecord): void {
+    this.#reschedule(room);
+    this.#broadcast(room);
+  }
+
+  setAudioReady(command: ClientCommand, ready: boolean): Promise<GameCommandAck> {
+    return this.#execute(command, {}, (room) => {
+      this.rooms.setAudioReady(room.roomId, ready);
+    });
+  }
+
+  start(command: ClientCommand): Promise<GameCommandAck> {
+    return this.#execute(command, {}, (room) => {
+      this.machine.start(room);
+    });
+  }
+
+  advanceAudio(command: ClientCommand): Promise<GameCommandAck> {
+    return this.#execute(command, { requirePhase: true }, (room) => {
+      this.machine.advanceAudio(room);
+    });
+  }
+
+  pause(command: ClientCommand): Promise<GameCommandAck> {
+    return this.#execute(command, { requirePhase: true }, (room) => {
+      this.machine.pause(room);
+    });
+  }
+
+  resume(command: ClientCommand): Promise<GameCommandAck> {
+    return this.#execute(command, { requirePhase: true }, (room) => {
+      this.machine.resume(room);
+    });
+  }
+
+  submitAction(
+    playerId: string,
+    command: ClientCommand,
+    action: PlayerActionPayload,
+  ): Promise<GameCommandAck> {
+    return this.#execute(command, { requirePhase: true, allowVersionDrift: true }, (room) => {
+      switch (action.type) {
+        case "wolf":
+          this.machine.submitWolfAction(room, playerId, action.target);
+          break;
+        case "witch":
+          this.machine.submitWitchAction(room, playerId, action.action);
+          break;
+        case "seer":
+          this.machine.submitSeerAction(room, playerId, action.target);
+          break;
+      }
+    });
+  }
+
+  dispose(): void {
+    for (const runtime of this.#runtimes.values()) runtime.scheduler.cancel();
+    this.#runtimes.clear();
+  }
+
+  async #execute(
+    command: ClientCommand,
+    options: ExecuteOptions,
+    mutate: (room: RoomRecord) => void,
+  ): Promise<GameCommandAck> {
+    const runtime = this.#runtime(command.roomId);
+    const cached = runtime.results.get<GameCommandAck>(command.commandId);
+    if (cached !== undefined) return cached;
+
+    return runtime.queue.enqueue(() => {
+      const queuedCached = runtime.results.get<GameCommandAck>(command.commandId);
+      if (queuedCached !== undefined) return queuedCached;
+
+      try {
+        const room = this.#requireRoom(command.roomId);
+        if (options.requirePhase === true) {
+          if (room.round === null) throw new RoundMachineError("GAME_NOT_STARTED");
+          assertCurrentCommand({
+            currentPhaseInstanceId: room.round.phaseInstanceId,
+            commandPhaseInstanceId: command.phaseInstanceId,
+            currentVersion: room.version,
+            expectedVersion: command.expectedVersion,
+            ...(options.allowVersionDrift === undefined
+              ? {}
+              : { allowVersionDrift: options.allowVersionDrift }),
+          });
+        } else if (command.expectedVersion !== room.version) {
+          throw new CommandGuardError("STALE_STATE");
+        }
+
+        mutate(room);
+        this.#reschedule(room);
+        this.#broadcast(room);
+        return runtime.results.record(command.commandId, {
+          ok: true,
+          data: this.#result(room),
+        } satisfies GameCommandAck);
+      } catch (error) {
+        const apiError = this.#toApiError(error);
+        if (apiError === null) throw error;
+        return runtime.results.record(command.commandId, {
+          ok: false,
+          error: apiError,
+        } satisfies GameCommandAck);
+      }
+    });
+  }
+
+  #reschedule(room: RoomRecord): void {
+    const runtime = this.#runtime(room.roomId);
+    runtime.scheduler.cancel();
+    const round = room.round;
+    if (room.status === "closed" || round === null || round.phaseDeadlineAt === null) return;
+
+    const phaseInstanceId = round.phaseInstanceId;
+    const deadlineAt = round.phaseDeadlineAt;
+    runtime.scheduler.schedule(deadlineAt, () => {
+      void runtime.queue
+        .enqueue(() => {
+          const currentRoom = this.rooms.find(room.roomId);
+          const currentRound = currentRoom?.round;
+          if (
+            currentRoom === null ||
+            currentRoom === undefined ||
+            currentRound == null ||
+            currentRound.phaseInstanceId !== phaseInstanceId ||
+            currentRound.phaseDeadlineAt !== deadlineAt
+          ) {
+            return;
+          }
+          this.machine.timeout(currentRoom);
+          this.#reschedule(currentRoom);
+          this.#broadcast(currentRoom);
+        })
+        .catch(() => undefined);
+    });
+  }
+
+  #runtime(roomId: RoomId): RoomRuntime {
+    let runtime = this.#runtimes.get(roomId);
+    if (runtime === undefined) {
+      runtime = {
+        queue: new SerialCommandQueue(),
+        results: new CommandResultCache(),
+        scheduler: this.schedulerFactory(),
+      };
+      this.#runtimes.set(roomId, runtime);
+    }
+    return runtime;
+  }
+
+  #requireRoom(roomId: RoomId): RoomRecord {
+    const room = this.rooms.find(roomId);
+    if (room === null) throw new RoomRepositoryError("ROOM_NOT_FOUND");
+    return room;
+  }
+
+  #result(room: RoomRecord): GameCommandResult {
+    return {
+      roomId: room.roomId,
+      version: room.version,
+      phase: room.round?.phase ?? null,
+      phaseInstanceId: room.round?.phaseInstanceId ?? null,
+      deadlineAt: room.round?.phaseDeadlineAt ?? null,
+    };
+  }
+
+  #toApiError(error: unknown): ApiError | null {
+    let code: ErrorCode | null = null;
+    if (error instanceof CommandGuardError || error instanceof RoomRepositoryError) {
+      code = error.code;
+    } else if (error instanceof RoundMachineError) {
+      if (error.code === "GAME_ALREADY_STARTED") code = "ROOM_ALREADY_STARTED";
+      else if (error.code === "FORBIDDEN_ACTION") code = "FORBIDDEN";
+      else code = error.code;
+    }
+    return code === null ? null : { code, message: errorMessages[code] };
+  }
+}

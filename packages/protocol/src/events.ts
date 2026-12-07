@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { roomIdSchema } from "./game.js";
+import { roomIdSchema, seatNumberSchema } from "./game.js";
 
 export const clientCommandSchema = z.object({
   commandId: z.string().uuid(),
@@ -11,6 +11,23 @@ export const clientCommandSchema = z.object({
 });
 
 export type ClientCommand = z.infer<typeof clientCommandSchema>;
+
+export const audioReadyPayloadSchema = z.object({ ready: z.boolean() });
+
+export const playerActionPayloadSchema = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("wolf"), target: seatNumberSchema.nullable() }),
+  z.object({
+    type: z.literal("witch"),
+    action: z.discriminatedUnion("type", [
+      z.object({ type: z.literal("none") }),
+      z.object({ type: z.literal("antidote") }),
+      z.object({ type: z.literal("poison"), target: seatNumberSchema }),
+    ]),
+  }),
+  z.object({ type: z.literal("seer"), target: seatNumberSchema }),
+]);
+
+export type PlayerActionPayload = z.infer<typeof playerActionPayloadSchema>;
 
 export const audioTaskSchema = z.object({
   taskId: z.string().uuid(),

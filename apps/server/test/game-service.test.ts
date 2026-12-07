@@ -1,0 +1,174 @@
+import { randomUUID } from "node:crypto";
+
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { gameConfigSchema, type ClientCommand } from "@lrs/protocol";
+
+import { GameService } from "../src/game/game-service.js";
+import { RoundMachine } from "../src/game/round-machine.js";
+import { RoomRepository, type RoomRecord } from "../src/room/repository.js";
+
+function createRoom(options: { full?: boolean; audioReady?: boolean } = {}): {
+  rooms: RoomRepository;
+  room: RoomRecord;
+} {
+  const rooms = new RoomRepository();
+  const room = rooms.create("42", gameConfigSchema.parse({ capacity: 6 }));
+  if (options.full !== false) {
+    for (let index = 0; index < 6; index += 1) rooms.join("42");
+  }
+  if (options.audioReady !== false) rooms.setAudioReady("42", true);
+  return { rooms, room };
+}
+
+function command(room: RoomRecord, overrides: Partial<ClientCommand> = {}): ClientCommand {
+  return {
+    commandId: randomUUID(),
+    roomId: room.roomId,
+    phaseInstanceId: room.round?.phaseInstanceId,
+    expectedVersion: room.version,
+    payload: {},
+    ...overrides,
+  };
+}
+
+function deterministicService(rooms: RoomRepository): GameService {
+  return new GameService(
+    rooms,
+    new RoundMachine(
+      () => Date.now(),
+      () => 0,
+    ),
+  );
+}
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe("game service", () => {
+  it("returns the original result without applying a duplicate command twice", async () => {
+    const { rooms, room } = createRoom();
+    const service = deterministicService(rooms);
+    const start = command(room);
+
+    const first = await service.start(start);
+    const versionAfterFirst = room.version;
+    const duplicate = await service.start(start);
+
+    expect(first).toEqual(duplicate);
+    expect(room.version).toBe(versionAfterFirst);
+    expect(room.round?.roundNumber).toBe(1);
+    service.dispose();
+  });
+
+  it("rejects commands from an old phase instance", async () => {
+    const { rooms, room } = createRoom();
+    const service = deterministicService(rooms);
+    await service.start(command(room));
+    const oldPhase = room.round!.phaseInstanceId;
+    await service.advanceAudio(command(room));
+
+    const result = await service.advanceAudio(
+      command(room, { phaseInstanceId: oldPhase, expectedVersion: room.version }),
+    );
+
+    expect(result).toMatchObject({ ok: false, error: { code: "INVALID_PHASE" } });
+    service.dispose();
+  });
+
+  it("allows wolves using the same phase snapshot to submit serially", async () => {
+    const { rooms, room } = createRoom();
+    const service = deterministicService(rooms);
+    await service.start(command(room));
+    await service.advanceAudio(command(room));
+    await service.advanceAudio(command(room));
+    const wolves = [...room.players.values()].filter((player) => player.role === "wolf");
+    const target = [...room.players.values()].find((player) => player.role !== "wolf")!;
+    const sharedVersion = room.version;
+    const phaseInstanceId = room.round!.phaseInstanceId;
+
+    const first = await service.submitAction(
+      wolves[0]!.id,
+      command(room, { expectedVersion: sharedVersion, phaseInstanceId }),
+      { type: "wolf", target: target.seat },
+    );
+    const second = await service.submitAction(
+      wolves[1]!.id,
+      command(room, { expectedVersion: sharedVersion, phaseInstanceId }),
+      { type: "wolf", target: target.seat },
+    );
+
+    expect(first.ok).toBe(true);
+    expect(second.ok).toBe(true);
+    expect(room.round?.phase).toBe("wolves_close_audio");
+    service.dispose();
+  });
+
+  it("advances a timed phase through the authoritative scheduler", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(1_000);
+    const { rooms, room } = createRoom();
+    const service = deterministicService(rooms);
+    await service.start(command(room));
+    await service.advanceAudio(command(room));
+    await service.advanceAudio(command(room));
+    expect(room.round?.phase).toBe("wolves_action");
+    expect(room.round?.phaseDeadlineAt).toBe(61_000);
+
+    await vi.advanceTimersByTimeAsync(60_000);
+
+    expect(room.round?.phase).toBe("wolves_close_audio");
+    expect(room.round?.phaseDeadlineAt).toBeNull();
+    service.dispose();
+  });
+
+  it("enforces start prerequisites and role authorization", async () => {
+    const partial = createRoom({ full: false });
+    const partialService = deterministicService(partial.rooms);
+    expect(await partialService.start(command(partial.room))).toMatchObject({
+      ok: false,
+      error: { code: "ROOM_NOT_FULL" },
+    });
+    partialService.dispose();
+
+    const muted = createRoom({ audioReady: false });
+    const mutedService = deterministicService(muted.rooms);
+    expect(await mutedService.start(command(muted.room))).toMatchObject({
+      ok: false,
+      error: { code: "AUDIO_NOT_READY" },
+    });
+    mutedService.dispose();
+
+    const { rooms, room } = createRoom();
+    const service = deterministicService(rooms);
+    await service.start(command(room));
+    await service.advanceAudio(command(room));
+    await service.advanceAudio(command(room));
+    const nonWolf = [...room.players.values()].find((player) => player.role !== "wolf")!;
+    const result = await service.submitAction(nonWolf.id, command(room), {
+      type: "wolf",
+      target: null,
+    });
+    expect(result).toMatchObject({ ok: false, error: { code: "FORBIDDEN" } });
+    service.dispose();
+  });
+
+  it("rejects a future player version as stale", async () => {
+    const { rooms, room } = createRoom();
+    const service = deterministicService(rooms);
+    await service.start(command(room));
+    await service.advanceAudio(command(room));
+    await service.advanceAudio(command(room));
+    const wolf = [...room.players.values()].find((player) => player.role === "wolf")!;
+
+    const result = await service.submitAction(
+      wolf.id,
+      command(room, { expectedVersion: room.version + 1 }),
+      { type: "wolf", target: null },
+    );
+
+    expect(result).toMatchObject({ ok: false, error: { code: "STALE_STATE" } });
+    service.dispose();
+  });
+});
