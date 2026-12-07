@@ -6,6 +6,7 @@ import type {
   RoomId,
 } from "@lrs/protocol";
 
+import { buildAudioTask, buildCountdownTask } from "../audio/task-builder.js";
 import { RoomRepositoryError, type RoomRecord, type RoomRepository } from "../room/repository.js";
 import { SerialCommandQueue } from "./engine/command-queue.js";
 import { DeadlineScheduler } from "./engine/deadline-scheduler.js";
@@ -31,6 +32,7 @@ type RoomRuntime = {
   queue: SerialCommandQueue;
   results: CommandResultCache;
   scheduler: DeadlineScheduler;
+  reminderScheduler: DeadlineScheduler;
 };
 
 type ExecuteOptions = {
@@ -78,6 +80,7 @@ export class GameService {
   }
 
   publishExternalChange(room: RoomRecord): void {
+    this.#syncAudio(room);
     this.#reschedule(room);
     this.#broadcast(room);
   }
@@ -85,11 +88,15 @@ export class GameService {
   setAudioReady(command: ClientCommand, ready: boolean): Promise<GameCommandAck> {
     return this.#execute(command, {}, (room) => {
       this.rooms.setAudioReady(room.roomId, ready);
+      if (ready) room.audio.errorCode = null;
     });
   }
 
   start(command: ClientCommand): Promise<GameCommandAck> {
     return this.#execute(command, {}, (room) => {
+      room.audio.currentTask = null;
+      room.audio.completedPhaseInstanceIds.clear();
+      room.audio.errorCode = null;
       this.machine.start(room);
     });
   }
@@ -97,6 +104,50 @@ export class GameService {
   advanceAudio(command: ClientCommand): Promise<GameCommandAck> {
     return this.#execute(command, { requirePhase: true }, (room) => {
       this.machine.advanceAudio(room);
+    });
+  }
+
+  completeAudio(command: ClientCommand, taskId: string): Promise<GameCommandAck> {
+    return this.#execute(command, { requirePhase: true, allowVersionDrift: true }, (room) => {
+      const currentTask = room.audio.currentTask;
+      if (currentTask === null || currentTask.taskId !== taskId) {
+        throw new RoundMachineError("INVALID_PHASE");
+      }
+      room.audio.currentTask = null;
+      if (currentTask.blocking) this.machine.advanceAudio(room);
+      else room.audio.completedPhaseInstanceIds.add(currentTask.phaseInstanceId);
+    });
+  }
+
+  receiveAudio(command: ClientCommand, taskId: string): Promise<GameCommandAck> {
+    return this.#execute(command, { requirePhase: true, allowVersionDrift: true }, (room) => {
+      if (room.audio.currentTask?.taskId !== taskId) {
+        throw new RoundMachineError("INVALID_PHASE");
+      }
+    });
+  }
+
+  failAudio(command: ClientCommand, taskId: string, errorCode: string): Promise<GameCommandAck> {
+    return this.#execute(command, { requirePhase: true, allowVersionDrift: true }, (room) => {
+      const currentTask = room.audio.currentTask;
+      if (currentTask === null || currentTask.taskId !== taskId) {
+        throw new RoundMachineError("INVALID_PHASE");
+      }
+      room.audio.errorCode = errorCode;
+      this.rooms.setAudioReady(room.roomId, false);
+      if (room.round?.phase !== "paused") this.machine.pause(room);
+    });
+  }
+
+  handleJudgeDisconnected(roomId: RoomId): Promise<void> {
+    const runtime = this.#runtime(roomId);
+    return runtime.queue.enqueue(() => {
+      const room = this.rooms.find(roomId);
+      if (room === null) return;
+      this.rooms.setAudioReady(roomId, false);
+      if (room.status === "playing" && room.round?.phase !== "paused") this.machine.pause(room);
+      this.#reschedule(room);
+      this.#broadcast(room);
     });
   }
 
@@ -108,6 +159,7 @@ export class GameService {
 
   resume(command: ClientCommand): Promise<GameCommandAck> {
     return this.#execute(command, { requirePhase: true }, (room) => {
+      if (!room.audioReady) throw new RoundMachineError("AUDIO_NOT_READY");
       this.machine.resume(room);
     });
   }
@@ -150,7 +202,10 @@ export class GameService {
   }
 
   dispose(): void {
-    for (const runtime of this.#runtimes.values()) runtime.scheduler.cancel();
+    for (const runtime of this.#runtimes.values()) {
+      runtime.scheduler.cancel();
+      runtime.reminderScheduler.cancel();
+    }
     this.#runtimes.clear();
   }
 
@@ -185,6 +240,7 @@ export class GameService {
         }
 
         mutate(room);
+        this.#syncAudio(room);
         this.#reschedule(room);
         this.#broadcast(room);
         return runtime.results.record(command.commandId, {
@@ -205,11 +261,39 @@ export class GameService {
   #reschedule(room: RoomRecord): void {
     const runtime = this.#runtime(room.roomId);
     runtime.scheduler.cancel();
+    runtime.reminderScheduler.cancel();
     const round = room.round;
     if (room.status === "closed" || round === null || round.phaseDeadlineAt === null) return;
 
     const phaseInstanceId = round.phaseInstanceId;
     const deadlineAt = round.phaseDeadlineAt;
+    const reminderAt = deadlineAt - 10_000;
+    if (reminderAt > Date.now()) {
+      runtime.reminderScheduler.schedule(reminderAt, () => {
+        void runtime.queue
+          .enqueue(() => {
+            const currentRoom = this.rooms.find(room.roomId);
+            const currentRound = currentRoom?.round;
+            if (
+              currentRoom === null ||
+              currentRoom === undefined ||
+              currentRound == null ||
+              currentRound.phaseInstanceId !== phaseInstanceId ||
+              currentRound.phaseDeadlineAt !== deadlineAt ||
+              currentRoom.audio.currentTask !== null
+            ) {
+              return;
+            }
+            const sequence = currentRoom.audio.sequence + 1;
+            const task = buildCountdownTask(currentRoom, sequence);
+            if (task === null) return;
+            currentRoom.audio.sequence = sequence;
+            currentRoom.audio.currentTask = task;
+            this.#broadcast(currentRoom);
+          })
+          .catch(() => undefined);
+      });
+    }
     runtime.scheduler.schedule(deadlineAt, () => {
       void runtime.queue
         .enqueue(() => {
@@ -225,6 +309,7 @@ export class GameService {
             return;
           }
           this.machine.timeout(currentRoom);
+          this.#syncAudio(currentRoom);
           this.#reschedule(currentRoom);
           this.#broadcast(currentRoom);
         })
@@ -239,10 +324,27 @@ export class GameService {
         queue: new SerialCommandQueue(),
         results: new CommandResultCache(),
         scheduler: this.schedulerFactory(),
+        reminderScheduler: this.schedulerFactory(),
       };
       this.#runtimes.set(roomId, runtime);
     }
     return runtime;
+  }
+
+  #syncAudio(room: RoomRecord): void {
+    const round = room.round;
+    if (room.status === "closed" || round === null) {
+      room.audio.currentTask = null;
+      return;
+    }
+    if (room.audio.currentTask?.phaseInstanceId === round.phaseInstanceId) return;
+    room.audio.currentTask = null;
+    if (room.audio.completedPhaseInstanceIds.has(round.phaseInstanceId)) return;
+    const sequence = room.audio.sequence + 1;
+    const task = buildAudioTask(room, sequence);
+    if (task === null) return;
+    room.audio.sequence = sequence;
+    room.audio.currentTask = task;
   }
 
   #requireRoom(roomId: RoomId): RoomRecord {

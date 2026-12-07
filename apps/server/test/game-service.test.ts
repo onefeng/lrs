@@ -128,6 +128,25 @@ describe("game service", () => {
     service.dispose();
   });
 
+  it("emits one countdown reminder ten seconds before a timed deadline", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(1_000);
+    const { rooms, room } = createRoom();
+    const service = deterministicService(rooms);
+    await service.start(command(room));
+    await service.advanceAudio(command(room));
+    await service.advanceAudio(command(room));
+
+    await vi.advanceTimersByTimeAsync(49_999);
+    expect(room.audio.currentTask).toBeNull();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(room.audio.currentTask).toMatchObject({
+      purpose: "countdown",
+      clips: [{ file: "action_time_10s.m4a" }],
+    });
+    service.dispose();
+  });
+
   it("enforces start prerequisites and role authorization", async () => {
     const partial = createRoom({ full: false });
     const partialService = deterministicService(partial.rooms);
@@ -190,6 +209,41 @@ describe("game service", () => {
     expect(room.players.has(leaving.id)).toBe(false);
     const replacement = rooms.join(room.roomId);
     expect(replacement.seat).toBe(leaving.seat);
+    service.dispose();
+  });
+
+  it("advances only after the current blocking audio task is acknowledged", async () => {
+    const { rooms, room } = createRoom();
+    const service = deterministicService(rooms);
+    await service.start(command(room));
+    const openingTask = room.audio.currentTask!;
+    expect(openingTask.blocking).toBe(true);
+    expect(room.round?.phase).toBe("night_begin_audio");
+
+    const staleTask = await service.completeAudio(command(room), randomUUID());
+    expect(staleTask).toMatchObject({ ok: false, error: { code: "INVALID_PHASE" } });
+    expect(room.round?.phase).toBe("night_begin_audio");
+
+    const completed = await service.completeAudio(command(room), openingTask.taskId);
+    expect(completed.ok).toBe(true);
+    expect(room.round?.phase).toBe("wolves_open_audio");
+    expect(room.audio.currentTask?.taskId).not.toBe(openingTask.taskId);
+    service.dispose();
+  });
+
+  it("pauses and revokes readiness after an audio failure", async () => {
+    const { rooms, room } = createRoom();
+    const service = deterministicService(rooms);
+    await service.start(command(room));
+    const openingTask = room.audio.currentTask!;
+
+    const failed = await service.failAudio(command(room), openingTask.taskId, "MEDIA_ERROR");
+
+    expect(failed.ok).toBe(true);
+    expect(room.round?.phase).toBe("paused");
+    expect(room.audioReady).toBe(false);
+    expect(room.audio.errorCode).toBe("MEDIA_ERROR");
+    expect(room.audio.currentTask?.taskId).toBe(openingTask.taskId);
     service.dispose();
   });
 });

@@ -1,6 +1,6 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 
-import type { GameConfig, Role, RoomId, SeatNumber } from "@lrs/protocol";
+import type { AudioTask, GameConfig, Role, RoomId, SeatNumber } from "@lrs/protocol";
 import type { DeathCause } from "@lrs/game-core";
 
 import type { RoundState } from "../game/round-state.js";
@@ -24,6 +24,12 @@ export type RoomRecord = {
   players: Map<string, PlayerRecord>;
   round: RoundState | null;
   audioReady: boolean;
+  audio: {
+    sequence: number;
+    currentTask: AudioTask | null;
+    completedPhaseInstanceIds: Set<string>;
+    errorCode: string | null;
+  };
 };
 
 function hashToken(token: string): string {
@@ -49,6 +55,12 @@ export class RoomRepository {
       players: new Map(),
       round: null,
       audioReady: false,
+      audio: {
+        sequence: 0,
+        currentTask: null,
+        completedPhaseInstanceIds: new Set(),
+        errorCode: null,
+      },
     };
     this.#activeRoom = room;
     return room;

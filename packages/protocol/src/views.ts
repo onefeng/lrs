@@ -26,6 +26,8 @@ export type JudgeRoomView = PublicRoomView & {
   serverNow: number;
   paused: boolean;
   audioReady: boolean;
+  audioTaskPending: boolean;
+  audioError: string | null;
   config: GameConfig;
   winner: Camp | null;
   currentSpeakerSeat: SeatNumber | null;

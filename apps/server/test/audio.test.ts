@@ -1,0 +1,64 @@
+import { describe, expect, it } from "vitest";
+
+import { audioTaskSchema, gameConfigSchema } from "@lrs/protocol";
+
+import { audioAssetManifest, isAudioAssetFile } from "../src/audio/manifest.js";
+import { buildAudioTask, buildCountdownTask } from "../src/audio/task-builder.js";
+import { RoundMachine } from "../src/game/round-machine.js";
+import { RoomRepository } from "../src/room/repository.js";
+
+function startedRoom() {
+  const rooms = new RoomRepository();
+  const room = rooms.create("42", gameConfigSchema.parse({ capacity: 6 }));
+  for (let index = 0; index < 6; index += 1) rooms.join("42");
+  rooms.setAudioReady("42", true);
+  new RoundMachine(
+    () => 1_000,
+    () => 0,
+  ).start(room);
+  return room;
+}
+
+describe("audio manifest and task builder", () => {
+  it("contains unique, protocol-safe asset names", () => {
+    expect(new Set(audioAssetManifest).size).toBe(audioAssetManifest.length);
+    expect(audioAssetManifest.every((file) => /^[a-z0-9_]+\.m4a$/.test(file))).toBe(true);
+    expect(isAudioAssetFile("audio_test.m4a")).toBe(true);
+    expect(isAudioAssetFile("private_target.m4a")).toBe(false);
+  });
+
+  it("builds a blocking opening task without private game data", () => {
+    const room = startedRoom();
+    const task = buildAudioTask(room, 1);
+    expect(audioTaskSchema.parse(task)).toEqual(task);
+    expect(task).toMatchObject({
+      sequence: 1,
+      blocking: true,
+      clips: [{ file: "game_start.m4a" }, { file: "night_begin.m4a" }],
+    });
+    const serialized = JSON.stringify(task);
+    for (const player of room.players.values()) expect(serialized).not.toContain(player.id);
+  });
+
+  it("composes public death announcements from number clips", () => {
+    const room = startedRoom();
+    room.round!.phase = "day_announcement_audio";
+    room.round!.latestDeaths = [1, 4];
+    const task = buildAudioTask(room, 2);
+    expect(task?.clips.map((clip) => clip.file)).toEqual([
+      "day_begin.m4a",
+      "night_death_prefix.m4a",
+      "player_1.m4a",
+      "conjunction_and.m4a",
+      "player_4.m4a",
+    ]);
+  });
+
+  it("maps timed phases to a single ten-second reminder", () => {
+    const room = startedRoom();
+    room.round!.phase = "vote_round_1";
+    expect(buildCountdownTask(room, 3)?.clips).toEqual([{ file: "vote_time_10s.m4a" }]);
+    room.round!.phase = "night_begin_audio";
+    expect(buildCountdownTask(room, 4)).toBeNull();
+  });
+});

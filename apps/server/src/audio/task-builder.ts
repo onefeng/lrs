@@ -1,0 +1,171 @@
+import { randomUUID } from "node:crypto";
+
+import type { AudioTask, SeatNumber } from "@lrs/protocol";
+
+import type { AudioAssetFile } from "./manifest.js";
+import type { RoomRecord } from "../room/repository.js";
+
+export function buildAudioTask(room: RoomRecord, sequence: number): AudioTask | null {
+  const round = room.round;
+  if (round === null) return null;
+  const playerClip = (seat: SeatNumber): AudioAssetFile => `player_${seat}.m4a`;
+  const speaker = round.speechQueue[0];
+
+  switch (round.phase) {
+    case "night_begin_audio":
+      return task(
+        round.phaseInstanceId,
+        sequence,
+        ["game_start.m4a", "night_begin.m4a"],
+        "phase_open",
+        true,
+      );
+    case "wolves_open_audio":
+      return task(
+        round.phaseInstanceId,
+        sequence,
+        ["wolves_open.m4a", "wolves_action.m4a"],
+        "phase_open",
+        true,
+      );
+    case "wolves_close_audio":
+      return task(round.phaseInstanceId, sequence, ["wolves_close.m4a"], "phase_close", true);
+    case "witch_open_audio":
+      return task(
+        round.phaseInstanceId,
+        sequence,
+        ["witch_open.m4a", "witch_action.m4a"],
+        "phase_open",
+        true,
+      );
+    case "witch_close_audio":
+      return task(round.phaseInstanceId, sequence, ["witch_close.m4a"], "phase_close", true);
+    case "seer_open_audio":
+      return task(
+        round.phaseInstanceId,
+        sequence,
+        ["seer_open.m4a", "seer_action.m4a"],
+        "phase_open",
+        true,
+      );
+    case "seer_result_audio":
+      return task(round.phaseInstanceId, sequence, ["seer_result_ready.m4a"], "announcement", true);
+    case "seer_close_audio":
+      return task(round.phaseInstanceId, sequence, ["seer_close.m4a"], "phase_close", true);
+    case "day_announcement_audio":
+      return task(
+        round.phaseInstanceId,
+        sequence,
+        [
+          "day_begin.m4a",
+          ...(round.latestDeaths.length === 0
+            ? (["night_no_death.m4a"] as AudioAssetFile[])
+            : deathAnnouncement(round.latestDeaths, playerClip)),
+        ],
+        "announcement",
+        true,
+      );
+    case "last_words":
+      if (speaker === undefined) return null;
+      return task(
+        round.phaseInstanceId,
+        sequence,
+        ["prompt_please.m4a", playerClip(speaker), "last_words_suffix.m4a"],
+        "announcement",
+        false,
+      );
+    case "day_speech":
+      if (speaker === undefined) return null;
+      return task(
+        round.phaseInstanceId,
+        sequence,
+        ["prompt_please.m4a", playerClip(speaker), "speech_start_suffix.m4a"],
+        "announcement",
+        false,
+      );
+    case "tie_speech":
+      if (speaker === undefined) return null;
+      return task(
+        round.phaseInstanceId,
+        sequence,
+        [
+          ...(round.speechQueue.length === round.tieCandidates.length
+            ? (["vote_tie.m4a", "tie_speech_begin.m4a"] as AudioAssetFile[])
+            : []),
+          "prompt_please.m4a",
+          playerClip(speaker),
+          "speech_start_suffix.m4a",
+        ],
+        "announcement",
+        false,
+      );
+    case "vote_round_1":
+      return task(round.phaseInstanceId, sequence, ["vote_begin.m4a"], "phase_open", false);
+    case "vote_round_2":
+      return task(round.phaseInstanceId, sequence, ["revote_begin.m4a"], "phase_open", false);
+    case "hunter_action":
+      return task(
+        round.phaseInstanceId,
+        sequence,
+        ["hunter_available.m4a", "hunter_action.m4a"],
+        "phase_open",
+        false,
+      );
+    case "round_ended":
+      if (round.winner === null) return null;
+      return task(
+        round.phaseInstanceId,
+        sequence,
+        [round.winner === "good" ? "win_good.m4a" : "win_wolves.m4a"],
+        "announcement",
+        false,
+      );
+    default:
+      return null;
+  }
+}
+
+export function buildCountdownTask(room: RoomRecord, sequence: number): AudioTask | null {
+  const round = room.round;
+  if (round === null) return null;
+  let file: AudioAssetFile | null = null;
+  if (["wolves_action", "witch_action", "seer_action", "hunter_action"].includes(round.phase)) {
+    file = "action_time_10s.m4a";
+  } else if (round.phase === "last_words") {
+    file = "last_words_time_10s.m4a";
+  } else if (round.phase === "day_speech" || round.phase === "tie_speech") {
+    file = "speech_time_10s.m4a";
+  } else if (round.phase === "vote_round_1" || round.phase === "vote_round_2") {
+    file = "vote_time_10s.m4a";
+  }
+  return file === null ? null : task(round.phaseInstanceId, sequence, [file], "countdown", false);
+}
+
+function deathAnnouncement(
+  seats: readonly SeatNumber[],
+  playerClip: (seat: SeatNumber) => AudioAssetFile,
+): AudioAssetFile[] {
+  const clips: AudioAssetFile[] = ["night_death_prefix.m4a"];
+  seats.forEach((seat, index) => {
+    if (index === seats.length - 1 && index > 0) clips.push("conjunction_and.m4a");
+    clips.push(playerClip(seat));
+  });
+  return clips;
+}
+
+function task(
+  phaseInstanceId: string,
+  sequence: number,
+  files: readonly AudioAssetFile[],
+  purpose: AudioTask["purpose"],
+  blocking: boolean,
+): AudioTask {
+  return {
+    taskId: randomUUID(),
+    phaseInstanceId,
+    sequence,
+    clips: files.map((file) => ({ file })),
+    purpose,
+    blocking,
+  };
+}

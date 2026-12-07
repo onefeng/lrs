@@ -3,6 +3,8 @@ import { Server as SocketServer, type Socket } from "socket.io";
 import { ZodError } from "zod";
 
 import {
+  audioTaskAckPayloadSchema,
+  audioTaskFailurePayloadSchema,
   audioReadyPayloadSchema,
   clientCommandSchema,
   playerActionPayloadSchema,
@@ -29,6 +31,7 @@ export class RealtimeGateway {
   readonly #io: SocketServer;
   readonly #judgeConnections = new Set<string>();
   readonly #playerConnections = new Map<string, number>();
+  #audioLeaderId: string | null = null;
 
   constructor(
     app: FastifyInstance,
@@ -52,6 +55,11 @@ export class RealtimeGateway {
       if (socket !== undefined) void socket.join(this.#judgeRoom(room.roomId));
     }
     this.#io.to(this.#judgeRoom(room.roomId)).emit("state.snapshot", projectForJudge(room));
+    const audioLeader =
+      this.#audioLeaderId === null ? undefined : this.#io.sockets.sockets.get(this.#audioLeaderId);
+    if (audioLeader !== undefined && room.audio.currentTask !== null) {
+      audioLeader.emit("audio.task", room.audio.currentTask);
+    }
     for (const player of room.players.values()) {
       this.#io
         .to(this.#playerRoom(player.id))
@@ -81,12 +89,25 @@ export class RealtimeGateway {
 
     if (principal.kind === "judge") {
       this.#judgeConnections.add(socket.id);
-      socket.once("disconnect", () => this.#judgeConnections.delete(socket.id));
+      if (this.#audioLeaderId !== null) {
+        this.#io.sockets.sockets.get(this.#audioLeaderId)?.emit("audio.leader", { active: false });
+      }
+      this.#audioLeaderId = socket.id;
+      socket.emit("audio.leader", { active: true });
+      socket.once("disconnect", () => {
+        this.#judgeConnections.delete(socket.id);
+        if (this.#audioLeaderId !== socket.id) return;
+        this.#audioLeaderId = null;
+        const activeRoom = this.rooms.getActive();
+        if (activeRoom !== null) void this.games.handleJudgeDisconnected(activeRoom.roomId);
+      });
       this.#registerJudgeCommands(app, socket);
       const room = this.rooms.getActive();
       if (room !== null) {
+        if (room.status === "playing") void this.games.handleJudgeDisconnected(room.roomId);
         void socket.join(this.#judgeRoom(room.roomId));
         socket.emit("state.snapshot", projectForJudge(room));
+        if (room.audio.currentTask !== null) socket.emit("audio.task", room.audio.currentTask);
       }
       return;
     }
@@ -115,6 +136,7 @@ export class RealtimeGateway {
 
   #registerJudgeCommands(app: FastifyInstance, socket: Socket): void {
     socket.on("judge.audio_ready", (raw: unknown, acknowledge?: Acknowledge) => {
+      if (!this.#requireAudioLeader(socket, acknowledge)) return;
       void this.#handle(app, acknowledge, async () => {
         const command = clientCommandSchema.parse(raw);
         const payload = audioReadyPayloadSchema.parse(command.payload);
@@ -124,10 +146,29 @@ export class RealtimeGateway {
     socket.on("judge.game_start", (raw: unknown, acknowledge?: Acknowledge) => {
       void this.#handle(app, acknowledge, () => this.games.start(clientCommandSchema.parse(raw)));
     });
-    socket.on("judge.audio_completed", (raw: unknown, acknowledge?: Acknowledge) => {
-      void this.#handle(app, acknowledge, () =>
-        this.games.advanceAudio(clientCommandSchema.parse(raw)),
-      );
+    socket.on("audio.received", (raw: unknown, acknowledge?: Acknowledge) => {
+      if (!this.#requireAudioLeader(socket, acknowledge)) return;
+      void this.#handle(app, acknowledge, async () => {
+        const command = clientCommandSchema.parse(raw);
+        const payload = audioTaskAckPayloadSchema.parse(command.payload);
+        return this.games.receiveAudio(command, payload.taskId);
+      });
+    });
+    socket.on("audio.completed", (raw: unknown, acknowledge?: Acknowledge) => {
+      if (!this.#requireAudioLeader(socket, acknowledge)) return;
+      void this.#handle(app, acknowledge, async () => {
+        const command = clientCommandSchema.parse(raw);
+        const payload = audioTaskAckPayloadSchema.parse(command.payload);
+        return this.games.completeAudio(command, payload.taskId);
+      });
+    });
+    socket.on("audio.failed", (raw: unknown, acknowledge?: Acknowledge) => {
+      if (!this.#requireAudioLeader(socket, acknowledge)) return;
+      void this.#handle(app, acknowledge, async () => {
+        const command = clientCommandSchema.parse(raw);
+        const payload = audioTaskFailurePayloadSchema.parse(command.payload);
+        return this.games.failAudio(command, payload.taskId, payload.errorCode);
+      });
     });
     socket.on("judge.pause", (raw: unknown, acknowledge?: Acknowledge) => {
       void this.#handle(app, acknowledge, () => this.games.pause(clientCommandSchema.parse(raw)));
@@ -168,6 +209,15 @@ export class RealtimeGateway {
         error: { code: "INTERNAL_ERROR", message: "服务器内部错误" },
       });
     }
+  }
+
+  #requireAudioLeader(socket: Socket, acknowledge: Acknowledge | undefined): boolean {
+    if (socket.id === this.#audioLeaderId) return true;
+    acknowledge?.({
+      ok: false,
+      error: { code: "FORBIDDEN", message: "当前连接不是语音播放主连接" },
+    });
+    return false;
   }
 
   #judgeRoom(roomId: string): string {

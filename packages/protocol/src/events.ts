@@ -34,6 +34,11 @@ export const playerActionPayloadSchema = z.discriminatedUnion("type", [
 
 export type PlayerActionPayload = z.infer<typeof playerActionPayloadSchema>;
 
+export const audioTaskAckPayloadSchema = z.object({ taskId: z.string().uuid() });
+export const audioTaskFailurePayloadSchema = audioTaskAckPayloadSchema.extend({
+  errorCode: z.string().min(1).max(80),
+});
+
 export const audioTaskSchema = z.object({
   taskId: z.string().uuid(),
   phaseInstanceId: z.string().uuid(),

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref, watch } from "vue";
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 
 import type { GameConfig, RoomId } from "@lrs/protocol";
@@ -21,12 +21,11 @@ const config = reactive({
   voteSeconds: 30,
 });
 const localError = ref("");
+const pageVisible = ref(document.visibilityState === "visible");
+const wakeLockActive = ref(false);
+let wakeLock: { release: () => Promise<void> } | null = null;
 
 const activeConfig = computed<GameConfig>(() => ({ capacity: capacity.value, ...config }));
-const isAudioPhase = computed(() => {
-  const phase = judge.snapshot?.phase;
-  return phase !== null && phase !== undefined && phase.endsWith("_audio");
-});
 const canStart = computed(() => {
   const room = judge.snapshot;
   if (room === null || !room.audioReady || !judge.roomFull) return false;
@@ -49,8 +48,54 @@ watch(
 );
 
 onMounted(async () => {
+  document.addEventListener("visibilitychange", handleVisibility);
   if (!(await judge.restore())) await router.replace("/judge/login");
 });
+onBeforeUnmount(() => {
+  document.removeEventListener("visibilitychange", handleVisibility);
+  void wakeLock?.release();
+});
+
+function handleVisibility(): void {
+  pageVisible.value = document.visibilityState === "visible";
+  if (pageVisible.value && judge.audioEnabled) void requestWakeLock();
+}
+
+async function enableAudio(): Promise<void> {
+  await run(async () => {
+    await judge.testAudio();
+    if (!window.confirm("是否清楚听到“语音测试成功”？请同时确认法官设备未静音。")) return;
+    await judge.confirmAudioReady();
+    await requestWakeLock();
+  });
+}
+
+async function requestWakeLock(): Promise<void> {
+  const wakeLockApi = (
+    navigator as Navigator & {
+      wakeLock?: {
+        request: (type: "screen") => Promise<{
+          release: () => Promise<void>;
+          addEventListener: (type: "release", listener: () => void) => void;
+        }>;
+      };
+    }
+  ).wakeLock;
+  if (wakeLockApi === undefined || document.visibilityState !== "visible") {
+    wakeLockActive.value = false;
+    return;
+  }
+  try {
+    const sentinel = await wakeLockApi.request("screen");
+    wakeLock = sentinel;
+    wakeLockActive.value = true;
+    sentinel.addEventListener("release", () => {
+      wakeLockActive.value = false;
+    });
+  } catch {
+    wakeLockActive.value = false;
+  }
+}
 
 async function createRoom(): Promise<void> {
   if (!/^[1-9][0-9]$/.test(roomId.value)) {
@@ -110,6 +155,12 @@ async function logout(): Promise<void> {
 
     <p v-if="localError || judge.error" class="error-banner page-message">
       {{ localError || judge.error }}
+    </p>
+    <p v-if="judge.audioError || judge.snapshot?.audioError" class="error-banner page-message">
+      {{ judge.audioError || `语音错误：${judge.snapshot?.audioError}` }}
+    </p>
+    <p v-if="!pageVisible" class="error-banner page-message">
+      法官页面已进入后台，游戏语音和屏幕常亮可能失效，请立即回到前台。
     </p>
 
     <section v-if="judge.snapshot === null" class="card room-form-card">
@@ -195,33 +246,34 @@ async function logout(): Promise<void> {
               v-else
               class="secondary-button"
               type="button"
-              :disabled="judge.submitting"
+              :disabled="judge.submitting || !judge.snapshot.audioReady"
               @click="send('judge.resume')"
             >
               继续
-            </button>
-            <button
-              v-if="isAudioPhase"
-              class="secondary-button"
-              type="button"
-              :disabled="judge.submitting"
-              @click="send('judge.audio_completed')"
-            >
-              播报完成，继续
             </button>
           </div>
           <div class="audio-readiness">
             <div>
               <strong>法官语音</strong>
-              <p>{{ judge.snapshot.audioReady ? "已确认可用" : "开始前必须确认测试音可用" }}</p>
+              <p>
+                {{
+                  judge.snapshot.audioReady && judge.audioEnabled
+                    ? "播放器已启用"
+                    : "开始前必须播放测试音并人工确认"
+                }}
+              </p>
+              <p v-if="judge.pendingAudioTask">
+                语音任务 {{ judge.pendingAudioTask.sequence }} 等待或正在播放
+              </p>
+              <p>{{ wakeLockActive ? "屏幕常亮已启用" : "未获得屏幕常亮，请避免锁屏" }}</p>
             </div>
             <button
               class="ghost-button"
               type="button"
-              :disabled="judge.submitting"
-              @click="send('judge.audio_ready', { ready: !judge.snapshot.audioReady })"
+              :disabled="judge.submitting || !judge.audioLeader"
+              @click="judge.audioEnabled ? run(() => judge.disableAudio()) : enableAudio()"
             >
-              {{ judge.snapshot.audioReady ? "取消确认" : "确认语音可用" }}
+              {{ judge.audioEnabled ? "停用语音" : "播放测试音并启用" }}
             </button>
           </div>
         </article>
