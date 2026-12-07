@@ -22,3 +22,13 @@ export const joinedPlayerSchema = z.object({
 });
 
 export type JoinedPlayer = z.infer<typeof joinedPlayerSchema>;
+
+export const roomConfirmationSchema = z.object({
+  action: z.enum(["close", "rebuild"]),
+});
+
+export const rebuildRoomSchema = z.object({
+  confirmationToken: z.string().min(32),
+  roomId: roomIdSchema,
+  config: gameConfigSchema,
+});

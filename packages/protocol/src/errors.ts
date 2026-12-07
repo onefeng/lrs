@@ -17,6 +17,8 @@ export const errorCodeSchema = z.enum([
   "STALE_STATE",
   "AUDIO_NOT_READY",
   "INVALID_CREDENTIALS",
+  "CONFIRMATION_REQUIRED",
+  "CONFIRMATION_INVALID",
 ]);
 
 export type ErrorCode = z.infer<typeof errorCodeSchema>;

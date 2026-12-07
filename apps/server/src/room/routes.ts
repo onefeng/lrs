@@ -1,10 +1,17 @@
 import type { FastifyInstance } from "fastify";
 
-import { createRoomSchema, joinRoomSchema } from "@lrs/protocol";
+import {
+  createRoomSchema,
+  joinRoomSchema,
+  rebuildRoomSchema,
+  roomConfirmationSchema,
+} from "@lrs/protocol";
 
-import { requireJudge } from "../auth/routes.js";
+import { isJudgeRequest, requireJudge } from "../auth/routes.js";
 import type { AdminSessionStore } from "../auth/session-store.js";
-import { RoomRepositoryError, type RoomRepository } from "./repository.js";
+import { projectForAnonymous, projectForJudge, projectForPlayer } from "../projection/room.js";
+import type { RoomConfirmationStore } from "./confirmation-store.js";
+import { RoomRepositoryError, type RoomRecord, type RoomRepository } from "./repository.js";
 
 const roomErrorMessages: Record<RoomRepositoryError["code"], string> = {
   ROOM_NOT_FOUND: "房间不存在",
@@ -18,11 +25,14 @@ export async function registerRoomRoutes(
   app: FastifyInstance,
   rooms: RoomRepository,
   sessions: AdminSessionStore,
+  confirmations: RoomConfirmationStore,
+  onRoomChanged: (room: RoomRecord) => void,
 ): Promise<void> {
   app.post("/api/v1/rooms", { preHandler: requireJudge(sessions) }, async (request, reply) => {
     const input = createRoomSchema.parse(request.body);
     try {
       const room = rooms.create(input.roomId, input.config);
+      onRoomChanged(room);
       return reply.status(201).send({
         ok: true,
         data: {
@@ -46,7 +56,10 @@ export async function registerRoomRoutes(
   app.post("/api/v1/rooms/:roomId/join", async (request, reply) => {
     const params = joinRoomSchema.parse(request.params);
     try {
-      return reply.status(201).send({ ok: true, data: rooms.join(params.roomId) });
+      const joined = rooms.join(params.roomId);
+      const room = rooms.find(params.roomId);
+      if (room !== null) onRoomChanged(room);
+      return reply.status(201).send({ ok: true, data: joined });
     } catch (error) {
       if (error instanceof RoomRepositoryError) {
         return reply.status(error.code === "ROOM_NOT_FOUND" ? 404 : 409).send({
@@ -57,4 +70,77 @@ export async function registerRoomRoutes(
       throw error;
     }
   });
+
+  app.get("/api/v1/rooms/:roomId/snapshot", async (request, reply) => {
+    const params = joinRoomSchema.parse(request.params);
+    const room = rooms.find(params.roomId);
+    if (room === null) {
+      return reply.status(404).send({
+        ok: false,
+        error: { code: "ROOM_NOT_FOUND", message: roomErrorMessages.ROOM_NOT_FOUND },
+      });
+    }
+    if (isJudgeRequest(request, sessions)) {
+      return { ok: true, data: projectForJudge(room) };
+    }
+    const authorization = request.headers.authorization;
+    const token = authorization?.startsWith("Bearer ") ? authorization.slice(7) : undefined;
+    const match = token === undefined ? null : rooms.findPlayerByToken(token);
+    if (match !== null && match.room.roomId === room.roomId) {
+      return { ok: true, data: projectForPlayer(room, match.player) };
+    }
+    return { ok: true, data: projectForAnonymous(room) };
+  });
+
+  app.post(
+    "/api/v1/rooms/:roomId/confirmation",
+    { preHandler: requireJudge(sessions) },
+    async (request, reply) => {
+      const params = joinRoomSchema.parse(request.params);
+      const input = roomConfirmationSchema.parse(request.body);
+      if (rooms.find(params.roomId) === null) {
+        return reply.status(404).send({
+          ok: false,
+          error: { code: "ROOM_NOT_FOUND", message: roomErrorMessages.ROOM_NOT_FOUND },
+        });
+      }
+      return { ok: true, data: confirmations.issue(params.roomId, input.action) };
+    },
+  );
+
+  app.delete(
+    "/api/v1/rooms/:roomId",
+    { preHandler: requireJudge(sessions) },
+    async (request, reply) => {
+      const params = joinRoomSchema.parse(request.params);
+      const token = request.headers["x-confirmation-token"];
+      if (typeof token !== "string" || !confirmations.consume(token, params.roomId, "close")) {
+        return reply.status(409).send({
+          ok: false,
+          error: { code: "CONFIRMATION_INVALID", message: "关闭确认已失效，请重新确认" },
+        });
+      }
+      const room = rooms.close(params.roomId);
+      onRoomChanged(room);
+      return { ok: true, data: projectForJudge(room) };
+    },
+  );
+
+  app.post(
+    "/api/v1/rooms/:roomId/rebuild",
+    { preHandler: requireJudge(sessions) },
+    async (request, reply) => {
+      const params = joinRoomSchema.parse(request.params);
+      const input = rebuildRoomSchema.parse(request.body);
+      if (!confirmations.consume(input.confirmationToken, params.roomId, "rebuild")) {
+        return reply.status(409).send({
+          ok: false,
+          error: { code: "CONFIRMATION_INVALID", message: "重建确认已失效，请重新确认" },
+        });
+      }
+      const room = rooms.rebuild(params.roomId, input.roomId, input.config);
+      onRoomChanged(room);
+      return { ok: true, data: projectForJudge(room) };
+    },
+  );
 }

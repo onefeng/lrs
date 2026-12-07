@@ -25,6 +25,10 @@ function hashToken(token: string): string {
 export class RoomRepository {
   #activeRoom: RoomRecord | null = null;
 
+  getActive(): RoomRecord | null {
+    return this.#activeRoom;
+  }
+
   create(roomId: RoomId, config: GameConfig): RoomRecord {
     if (this.#activeRoom?.status !== "closed" && this.#activeRoom !== null) {
       throw new RoomRepositoryError("ROOM_ALREADY_EXISTS");
@@ -42,6 +46,21 @@ export class RoomRepository {
 
   find(roomId: RoomId): RoomRecord | null {
     return this.#activeRoom?.roomId === roomId ? this.#activeRoom : null;
+  }
+
+  close(roomId: RoomId): RoomRecord {
+    const room = this.find(roomId);
+    if (room === null) throw new RoomRepositoryError("ROOM_NOT_FOUND");
+    room.status = "closed";
+    room.players.clear();
+    room.version += 1;
+    return room;
+  }
+
+  rebuild(currentRoomId: RoomId, newRoomId: RoomId, config: GameConfig): RoomRecord {
+    if (this.find(currentRoomId) === null) throw new RoomRepositoryError("ROOM_NOT_FOUND");
+    this.#activeRoom = null;
+    return this.create(newRoomId, config);
   }
 
   join(roomId: RoomId): { roomId: RoomId; seat: SeatNumber; resumeToken: string } {
@@ -62,7 +81,7 @@ export class RoomRepository {
       id: randomUUID(),
       seat,
       resumeTokenHash: hashToken(resumeToken),
-      online: true,
+      online: false,
       ready: false,
     };
     room.players.set(player.id, player);
@@ -78,6 +97,17 @@ export class RoomRepository {
       (candidate) => candidate.resumeTokenHash === tokenHash,
     );
     return player === undefined ? null : { room, player };
+  }
+
+  setPlayerOnline(roomId: RoomId, playerId: string, online: boolean): RoomRecord | null {
+    const room = this.find(roomId);
+    const player = room?.players.get(playerId);
+    if (room === null || room === undefined || player === undefined || player.online === online) {
+      return room ?? null;
+    }
+    player.online = online;
+    room.version += 1;
+    return room;
   }
 }
 

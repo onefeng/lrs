@@ -110,4 +110,54 @@ describe("server application", () => {
       data: { kind: "player", roomId: "42", seat: 1 },
     });
   });
+
+  it("requires confirmation before closing and invalidates old player tokens", async () => {
+    const app = await buildApp(config);
+    apps.push(app);
+    const login = await app.inject({
+      method: "POST",
+      url: "/api/v1/auth/login",
+      payload: { username: "admin", password: "123456" },
+    });
+    const cookie = login.cookies.find((item) => item.name === "lrs_admin_session")?.value ?? "";
+    const adminCookies = { lrs_admin_session: cookie };
+    await app.inject({
+      method: "POST",
+      url: "/api/v1/rooms",
+      cookies: adminCookies,
+      payload: { roomId: "42", config: { capacity: 6 } },
+    });
+    const joined = await app.inject({ method: "POST", url: "/api/v1/rooms/42/join" });
+    const resumeToken = joined.json().data.resumeToken as string;
+
+    const unconfirmed = await app.inject({
+      method: "DELETE",
+      url: "/api/v1/rooms/42",
+      cookies: adminCookies,
+    });
+    expect(unconfirmed.statusCode).toBe(409);
+
+    const confirmation = await app.inject({
+      method: "POST",
+      url: "/api/v1/rooms/42/confirmation",
+      cookies: adminCookies,
+      payload: { action: "close" },
+    });
+    const confirmationToken = confirmation.json().data.token as string;
+    const closed = await app.inject({
+      method: "DELETE",
+      url: "/api/v1/rooms/42",
+      cookies: adminCookies,
+      headers: { "x-confirmation-token": confirmationToken },
+    });
+    expect(closed.statusCode).toBe(200);
+    expect(closed.json().data).toMatchObject({ status: "closed", occupied: 0 });
+
+    const restored = await app.inject({
+      method: "GET",
+      url: "/api/v1/session",
+      headers: { authorization: `Bearer ${resumeToken}` },
+    });
+    expect(restored.json()).toEqual({ ok: true, data: { kind: "anonymous" } });
+  });
 });

@@ -7,6 +7,8 @@ import { registerAuthRoutes } from "./auth/routes.js";
 import { AdminSessionStore } from "./auth/session-store.js";
 import type { AppConfig } from "./config/env.js";
 import { registerHealthRoutes } from "./http/health.js";
+import { RealtimeGateway } from "./realtime/gateway.js";
+import { RoomConfirmationStore } from "./room/confirmation-store.js";
 import { RoomRepository } from "./room/repository.js";
 import { registerRoomRoutes } from "./room/routes.js";
 import { registerSessionRoutes } from "./session/routes.js";
@@ -65,8 +67,12 @@ export async function buildApp(config: AppConfig): Promise<FastifyInstance> {
   await registerHealthRoutes(app);
   const sessions = new AdminSessionStore();
   const rooms = new RoomRepository();
+  const confirmations = new RoomConfirmationStore();
+  const realtime = new RealtimeGateway(app, rooms, sessions);
   await registerAuthRoutes(app, { passwordHash: config.adminPasswordHash, sessions });
-  await registerRoomRoutes(app, rooms, sessions);
+  await registerRoomRoutes(app, rooms, sessions, confirmations, (room) =>
+    realtime.broadcastRoom(room),
+  );
   await registerSessionRoutes(app, sessions, rooms);
   return app;
 }
