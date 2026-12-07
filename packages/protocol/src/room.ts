@@ -1,0 +1,24 @@
+import { z } from "zod";
+
+import { gameConfigSchema, roomIdSchema, seatNumberSchema } from "./game.js";
+
+export const createRoomSchema = z.object({
+  roomId: roomIdSchema,
+  config: gameConfigSchema,
+});
+
+export type CreateRoomInput = z.infer<typeof createRoomSchema>;
+
+export const joinRoomSchema = z.object({
+  roomId: roomIdSchema,
+});
+
+export type JoinRoomInput = z.infer<typeof joinRoomSchema>;
+
+export const joinedPlayerSchema = z.object({
+  roomId: roomIdSchema,
+  seat: seatNumberSchema,
+  resumeToken: z.string().min(32),
+});
+
+export type JoinedPlayer = z.infer<typeof joinedPlayerSchema>;

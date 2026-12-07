@@ -11,8 +11,11 @@
     "typecheck": "tsc -b"
   },
   "dependencies": {
+    "@fastify/cookie": "11.1.5",
+    "@fastify/rate-limit": "11.3.0",
     "@lrs/game-core": "workspace:*",
     "@lrs/protocol": "workspace:*",
+    "argon2": "0.45.2",
     "fastify": "^5.12.8",
     "socket.io": "^4.8.4",
     "zod": "^4.6.7"

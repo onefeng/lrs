@@ -7,6 +7,9 @@ const config: AppConfig = {
   host: "127.0.0.1",
   port: 3000,
   logLevel: "silent",
+  adminPasswordHash:
+    "$argon2id$v=19$m=65536,t=3,p=4$2pfsibqbIjESMcVzG8gbIw$wP7GZLiMNq3nCwtp9/7jrpQkNrmNxWrXJPG7/LAglOk",
+  sessionSecret: "test-session-secret-with-at-least-32-characters",
 };
 
 const apps: Awaited<ReturnType<typeof buildApp>>[] = [];
@@ -36,6 +39,75 @@ describe("server application", () => {
     expect(response.json()).toEqual({
       ok: false,
       error: { code: "ROUTE_NOT_FOUND", message: "请求的资源不存在" },
+    });
+  });
+
+  it("authenticates the judge and creates a room", async () => {
+    const app = await buildApp(config);
+    apps.push(app);
+
+    const unauthorized = await app.inject({
+      method: "POST",
+      url: "/api/v1/rooms",
+      payload: { roomId: "42", config: { capacity: 6 } },
+    });
+    expect(unauthorized.statusCode).toBe(401);
+
+    const login = await app.inject({
+      method: "POST",
+      url: "/api/v1/auth/login",
+      payload: { username: "admin", password: "123456" },
+    });
+    expect(login.statusCode).toBe(200);
+    const cookie = login.cookies.find((item) => item.name === "lrs_admin_session");
+    expect(cookie?.httpOnly).toBe(true);
+
+    const created = await app.inject({
+      method: "POST",
+      url: "/api/v1/rooms",
+      cookies: { lrs_admin_session: cookie?.value ?? "" },
+      payload: { roomId: "42", config: { capacity: 6 } },
+    });
+    expect(created.statusCode).toBe(201);
+    expect(created.json()).toMatchObject({
+      ok: true,
+      data: { roomId: "42", capacity: 6, status: "waiting", version: 0 },
+    });
+  });
+
+  it("assigns unique seats and returns independent resume tokens", async () => {
+    const app = await buildApp(config);
+    apps.push(app);
+    const login = await app.inject({
+      method: "POST",
+      url: "/api/v1/auth/login",
+      payload: { username: "admin", password: "123456" },
+    });
+    const cookie = login.cookies.find((item) => item.name === "lrs_admin_session");
+    await app.inject({
+      method: "POST",
+      url: "/api/v1/rooms",
+      cookies: { lrs_admin_session: cookie?.value ?? "" },
+      payload: { roomId: "42", config: { capacity: 6 } },
+    });
+
+    const first = await app.inject({ method: "POST", url: "/api/v1/rooms/42/join" });
+    const second = await app.inject({ method: "POST", url: "/api/v1/rooms/42/join" });
+
+    expect(first.statusCode).toBe(201);
+    expect(second.statusCode).toBe(201);
+    expect(first.json().data).toMatchObject({ roomId: "42", seat: 1 });
+    expect(second.json().data).toMatchObject({ roomId: "42", seat: 2 });
+    expect(first.json().data.resumeToken).not.toBe(second.json().data.resumeToken);
+
+    const restored = await app.inject({
+      method: "GET",
+      url: "/api/v1/session",
+      headers: { authorization: `Bearer ${first.json().data.resumeToken}` },
+    });
+    expect(restored.json()).toEqual({
+      ok: true,
+      data: { kind: "player", roomId: "42", seat: 1 },
     });
   });
 });
