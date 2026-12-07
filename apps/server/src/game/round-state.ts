@@ -10,6 +10,7 @@ export type RoundState = {
   phaseStartedAt: number;
   phaseDeadlineAt: number | null;
   remainingMsWhenPaused: number | null;
+  roleActionComplete: boolean;
   wolfVotes: Map<string, SeatNumber | null>;
   wolfTarget: SeatNumber | null;
   wolfAttackPrevented: boolean;
@@ -19,5 +20,14 @@ export type RoundState = {
   seerResults: Map<string, Camp>;
   pendingDeaths: PendingDeath[];
   publicDeaths: SeatNumber[];
+  latestDeaths: SeatNumber[];
+  lastWordsQueue: SeatNumber[];
+  speechQueue: SeatNumber[];
+  votes: Map<string, SeatNumber | null>;
+  voteRound: 1 | 2 | null;
+  tieCandidates: SeatNumber[];
+  exiledSeat: SeatNumber | null;
+  hunterQueue: SeatNumber[];
+  postDeathDestination: "day_speech" | "next_night" | null;
   winner: Camp | null;
 };

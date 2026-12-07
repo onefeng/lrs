@@ -22,6 +22,7 @@ export type GameCommandResult = {
   phase: string | null;
   phaseInstanceId: string | null;
   deadlineAt: number | null;
+  serverNow: number;
 };
 
 export type GameCommandAck = { ok: true; data: GameCommandResult } | { ok: false; error: ApiError };
@@ -126,6 +127,23 @@ export class GameService {
           break;
         case "seer":
           this.machine.submitSeerAction(room, playerId, action.target);
+          break;
+        case "finish_speech":
+          this.machine.finishSpeech(room, playerId);
+          break;
+        case "vote":
+          this.machine.submitVote(room, playerId, action.target);
+          break;
+        case "hunter":
+          this.machine.submitHunterAction(room, playerId, action.target);
+          break;
+        case "ready":
+          this.machine.setReady(room, playerId, action.ready);
+          break;
+        case "leave":
+          if (room.status !== "round_ended") throw new RoundMachineError("INVALID_PHASE");
+          if (!room.players.has(playerId)) throw new RoundMachineError("FORBIDDEN_ACTION");
+          this.rooms.leaveAfterRound(room.roomId, playerId);
           break;
       }
     });
@@ -240,6 +258,7 @@ export class GameService {
       phase: room.round?.phase ?? null,
       phaseInstanceId: room.round?.phaseInstanceId ?? null,
       deadlineAt: room.round?.phaseDeadlineAt ?? null,
+      serverNow: Date.now(),
     };
   }
 

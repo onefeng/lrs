@@ -78,6 +78,8 @@ describe("game service", () => {
   });
 
   it("allows wolves using the same phase snapshot to submit serially", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(1_000);
     const { rooms, room } = createRoom();
     const service = deterministicService(rooms);
     await service.start(command(room));
@@ -101,6 +103,9 @@ describe("game service", () => {
 
     expect(first.ok).toBe(true);
     expect(second.ok).toBe(true);
+    expect(room.round?.phase).toBe("wolves_action");
+    expect(room.round?.phaseDeadlineAt).toBe(3_000);
+    await vi.advanceTimersByTimeAsync(2_000);
     expect(room.round?.phase).toBe("wolves_close_audio");
     service.dispose();
   });
@@ -169,6 +174,22 @@ describe("game service", () => {
     );
 
     expect(result).toMatchObject({ ok: false, error: { code: "STALE_STATE" } });
+    service.dispose();
+  });
+
+  it("allows a player to leave and a new player to take the free seat after a round", async () => {
+    const { rooms, room } = createRoom();
+    const service = deterministicService(rooms);
+    await service.start(command(room));
+    const leaving = [...room.players.values()][0]!;
+    room.status = "round_ended";
+    room.round!.phase = "round_ended";
+
+    const result = await service.submitAction(leaving.id, command(room), { type: "leave" });
+    expect(result.ok).toBe(true);
+    expect(room.players.has(leaving.id)).toBe(false);
+    const replacement = rooms.join(room.roomId);
+    expect(replacement.seat).toBe(leaving.seat);
     service.dispose();
   });
 });

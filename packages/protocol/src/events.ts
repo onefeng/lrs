@@ -25,6 +25,11 @@ export const playerActionPayloadSchema = z.discriminatedUnion("type", [
     ]),
   }),
   z.object({ type: z.literal("seer"), target: seatNumberSchema }),
+  z.object({ type: z.literal("finish_speech") }),
+  z.object({ type: z.literal("vote"), target: seatNumberSchema.nullable() }),
+  z.object({ type: z.literal("hunter"), target: seatNumberSchema.nullable() }),
+  z.object({ type: z.literal("ready"), ready: z.boolean() }),
+  z.object({ type: z.literal("leave") }),
 ]);
 
 export type PlayerActionPayload = z.infer<typeof playerActionPayloadSchema>;

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { gameConfigSchema } from "@lrs/protocol";
 
+import { RoundMachine } from "../src/game/round-machine.js";
 import { projectForAnonymous, projectForJudge, projectForPlayer } from "../src/projection/room.js";
 import { RoomRepository } from "../src/room/repository.js";
 
@@ -30,7 +31,10 @@ describe("room projections", () => {
       deadlineAt: null,
       paused: false,
       audioReady: false,
-      players: [{ seat: 1, online: false, ready: false }],
+      winner: null,
+      currentSpeakerSeat: null,
+      publicDeaths: [],
+      players: [{ seat: 1, online: false, ready: false, alive: true }],
     });
     expect(player.self).toEqual({
       seat: 1,
@@ -38,12 +42,46 @@ describe("room projections", () => {
       ready: false,
       role: null,
       alive: true,
+      actionSubmitted: false,
+      selectedTarget: null,
+      selectableTargets: [],
+      seerResult: null,
+      witch: null,
     });
-    expect(player.players).toEqual([{ seat: 1 }]);
+    expect(player.players).toEqual([{ seat: 1, alive: true }]);
 
     for (const view of [anonymous, judge, player]) {
       expect(JSON.stringify(view)).not.toContain("resumeToken");
       expect(JSON.stringify(view)).not.toContain(match.player.id);
     }
+  });
+
+  it("projects private role actions only to the owning player", () => {
+    const rooms = new RoomRepository();
+    const room = rooms.create("42", gameConfigSchema.parse({ capacity: 6 }));
+    for (let index = 0; index < 6; index += 1) rooms.join("42");
+    rooms.setAudioReady("42", true);
+    const machine = new RoundMachine(
+      () => 1_000,
+      () => 0,
+    );
+    machine.start(room);
+    machine.advanceAudio(room);
+    machine.advanceAudio(room);
+    const wolf = [...room.players.values()].find((player) => player.role === "wolf")!;
+    const nonWolf = [...room.players.values()].find((player) => player.role !== "wolf")!;
+    machine.submitWolfAction(room, wolf.id, nonWolf.seat);
+
+    const wolfView = projectForPlayer(room, wolf);
+    const otherView = projectForPlayer(room, nonWolf);
+    expect(wolfView.self).toMatchObject({
+      actionSubmitted: true,
+      selectedTarget: nonWolf.seat,
+    });
+    expect(wolfView.self.selectableTargets).toHaveLength(6);
+    expect(otherView.self.actionSubmitted).toBe(false);
+    expect(otherView.self.selectableTargets).toEqual([]);
+    expect(JSON.stringify(projectForJudge(room))).not.toContain('"role"');
+    expect(JSON.stringify(projectForJudge(room))).not.toContain(`"selectedTarget":${nonWolf.seat}`);
   });
 });

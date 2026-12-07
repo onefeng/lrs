@@ -1,7 +1,9 @@
-import type { Role, RoomId, SeatNumber } from "./game.js";
+import type { Camp, Role, RoomId, SeatNumber } from "./game.js";
 
 export type PublicPlayerView = {
   seat: SeatNumber;
+  alive: boolean;
+  role?: Role;
 };
 
 export type JudgePlayerView = PublicPlayerView & {
@@ -19,9 +21,14 @@ export type PublicRoomView = {
 
 export type JudgeRoomView = PublicRoomView & {
   phase: string | null;
+  phaseInstanceId: string | null;
   deadlineAt: number | null;
+  serverNow: number;
   paused: boolean;
   audioReady: boolean;
+  winner: Camp | null;
+  currentSpeakerSeat: SeatNumber | null;
+  publicDeaths: SeatNumber[];
   players: JudgePlayerView[];
 };
 
@@ -32,8 +39,23 @@ export type PlayerRoomView = PublicRoomView & {
     ready: boolean;
     role: Role | null;
     alive: boolean;
+    actionSubmitted: boolean;
+    selectedTarget: SeatNumber | null;
+    selectableTargets: SeatNumber[];
+    seerResult: Camp | null;
+    witch: {
+      antidoteAvailable: boolean;
+      poisonAvailable: boolean;
+      wolfTarget: SeatNumber | null;
+      lastAction: "none" | "antidote" | "poison" | null;
+    } | null;
   };
   phase: string | null;
+  phaseInstanceId: string | null;
   deadlineAt: number | null;
+  serverNow: number;
+  winner: Camp | null;
+  currentSpeakerSeat: SeatNumber | null;
+  publicDeaths: SeatNumber[];
   players: PublicPlayerView[];
 };

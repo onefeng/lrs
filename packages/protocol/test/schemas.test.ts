@@ -38,5 +38,10 @@ describe("protocol schemas", () => {
     expect(() =>
       playerActionPayloadSchema.parse({ type: "witch", action: { type: "poison", target: 9 } }),
     ).toThrow();
+    expect(playerActionPayloadSchema.parse({ type: "vote", target: null })).toEqual({
+      type: "vote",
+      target: null,
+    });
+    expect(playerActionPayloadSchema.parse({ type: "leave" })).toEqual({ type: "leave" });
   });
 });

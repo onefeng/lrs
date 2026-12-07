@@ -77,7 +77,9 @@ export class RoomRepository {
     const room = this.find(roomId);
     if (room === null) throw new RoomRepositoryError("ROOM_NOT_FOUND");
     if (room.status === "closed") throw new RoomRepositoryError("ROOM_CLOSED");
-    if (room.status !== "waiting") throw new RoomRepositoryError("ROOM_ALREADY_STARTED");
+    if (room.status !== "waiting" && room.status !== "round_ended") {
+      throw new RoomRepositoryError("ROOM_ALREADY_STARTED");
+    }
     if (room.players.size >= room.config.capacity) throw new RoomRepositoryError("ROOM_FULL");
 
     const usedSeats = new Set([...room.players.values()].map((player) => player.seat));
@@ -130,6 +132,14 @@ export class RoomRepository {
       room.audioReady = ready;
       room.version += 1;
     }
+    return room;
+  }
+
+  leaveAfterRound(roomId: RoomId, playerId: string): RoomRecord {
+    const room = this.find(roomId);
+    if (room === null) throw new RoomRepositoryError("ROOM_NOT_FOUND");
+    if (room.status !== "round_ended") throw new RoomRepositoryError("ROOM_ALREADY_STARTED");
+    if (room.players.delete(playerId)) room.version += 1;
     return room;
   }
 }
