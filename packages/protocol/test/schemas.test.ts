@@ -1,0 +1,26 @@
+import { describe, expect, it } from "vitest";
+
+import { gameConfigSchema, roomIdSchema } from "../src/index.js";
+
+describe("protocol schemas", () => {
+  it("accepts a valid room id", () => {
+    expect(roomIdSchema.parse("42")).toBe("42");
+  });
+
+  it("rejects room ids outside 10 through 99", () => {
+    expect(() => roomIdSchema.parse("09")).toThrow();
+    expect(() => roomIdSchema.parse("100")).toThrow();
+  });
+
+  it("applies the documented timer defaults", () => {
+    expect(gameConfigSchema.parse({ capacity: 6 })).toEqual({
+      capacity: 6,
+      wolvesActionSeconds: 60,
+      witchActionSeconds: 60,
+      seerActionSeconds: 60,
+      hunterActionSeconds: 30,
+      speechSeconds: 120,
+      voteSeconds: 30,
+    });
+  });
+});

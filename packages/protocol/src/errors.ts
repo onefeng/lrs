@@ -1,0 +1,28 @@
+import { z } from "zod";
+
+export const errorCodeSchema = z.enum([
+  "INTERNAL_ERROR",
+  "VALIDATION_ERROR",
+  "ROUTE_NOT_FOUND",
+  "UNAUTHORIZED",
+  "FORBIDDEN",
+  "ROOM_NOT_FOUND",
+  "ROOM_ALREADY_EXISTS",
+  "ROOM_FULL",
+  "ROOM_ALREADY_STARTED",
+  "ROOM_CLOSED",
+  "INVALID_PHASE",
+  "ACTION_ALREADY_SUBMITTED",
+  "INVALID_TARGET",
+  "STALE_STATE",
+  "AUDIO_NOT_READY",
+]);
+
+export type ErrorCode = z.infer<typeof errorCodeSchema>;
+
+export const apiErrorSchema = z.object({
+  code: errorCodeSchema,
+  message: z.string(),
+});
+
+export type ApiError = z.infer<typeof apiErrorSchema>;

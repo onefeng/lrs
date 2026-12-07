@@ -1,0 +1,61 @@
+import { z } from "zod";
+
+export const roomIdSchema = z.string().regex(/^[1-9][0-9]$/);
+export type RoomId = z.infer<typeof roomIdSchema>;
+
+export const seatNumberSchema = z.union([
+  z.literal(1),
+  z.literal(2),
+  z.literal(3),
+  z.literal(4),
+  z.literal(5),
+  z.literal(6),
+  z.literal(7),
+]);
+export type SeatNumber = z.infer<typeof seatNumberSchema>;
+
+export const roleSchema = z.enum(["wolf", "seer", "witch", "hunter", "villager"]);
+export type Role = z.infer<typeof roleSchema>;
+
+export const campSchema = z.enum(["wolves", "good"]);
+export type Camp = z.infer<typeof campSchema>;
+
+export const gamePhaseSchema = z.enum([
+  "waiting_for_players",
+  "dealing",
+  "night_begin_audio",
+  "wolves_open_audio",
+  "wolves_action",
+  "wolves_close_audio",
+  "witch_open_audio",
+  "witch_action",
+  "witch_close_audio",
+  "seer_open_audio",
+  "seer_action",
+  "seer_result_audio",
+  "seer_close_audio",
+  "night_settlement",
+  "day_announcement_audio",
+  "last_words",
+  "day_speech",
+  "vote_round_1",
+  "tie_speech",
+  "vote_round_2",
+  "exile_settlement",
+  "hunter_action",
+  "victory_settlement",
+  "round_ended",
+  "paused",
+]);
+export type GamePhase = z.infer<typeof gamePhaseSchema>;
+
+export const gameConfigSchema = z.object({
+  capacity: z.union([z.literal(6), z.literal(7)]),
+  wolvesActionSeconds: z.number().int().positive().default(60),
+  witchActionSeconds: z.number().int().positive().default(60),
+  seerActionSeconds: z.number().int().positive().default(60),
+  hunterActionSeconds: z.number().int().positive().default(30),
+  speechSeconds: z.number().int().positive().default(120),
+  voteSeconds: z.number().int().positive().default(30),
+});
+export type GameConfig = z.infer<typeof gameConfigSchema>;

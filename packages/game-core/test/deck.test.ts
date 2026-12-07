@@ -1,0 +1,53 @@
+import { describe, expect, it } from "vitest";
+
+import type { Role, SeatNumber } from "@lrs/protocol";
+
+import { createDeck, dealRoles, shuffleDeck } from "../src/index.js";
+
+function roleCounts(roles: Iterable<Role>): Record<Role, number> {
+  const counts: Record<Role, number> = {
+    wolf: 0,
+    seer: 0,
+    witch: 0,
+    hunter: 0,
+    villager: 0,
+  };
+
+  for (const role of roles) counts[role] += 1;
+  return counts;
+}
+
+describe("role deck", () => {
+  it("builds the documented six-player deck", () => {
+    expect(roleCounts(createDeck(6))).toEqual({
+      wolf: 2,
+      seer: 1,
+      witch: 1,
+      hunter: 1,
+      villager: 1,
+    });
+  });
+
+  it("builds the documented seven-player deck", () => {
+    expect(roleCounts(createDeck(7))).toEqual({
+      wolf: 2,
+      seer: 1,
+      witch: 1,
+      hunter: 1,
+      villager: 2,
+    });
+  });
+
+  it("deals one role to every unique seat", () => {
+    const seats: SeatNumber[] = [1, 2, 3, 4, 5, 6];
+    const roles = dealRoles(seats, () => 0);
+
+    expect(roles.size).toBe(6);
+    expect([...roles.keys()]).toEqual(seats);
+    expect(roleCounts(roles.values())).toEqual(roleCounts(createDeck(6)));
+  });
+
+  it("rejects an invalid random index", () => {
+    expect(() => shuffleDeck(createDeck(6), (maxExclusive) => maxExclusive)).toThrow(RangeError);
+  });
+});
