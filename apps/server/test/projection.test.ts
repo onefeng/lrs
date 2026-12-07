@@ -31,6 +31,7 @@ describe("room projections", () => {
       deadlineAt: null,
       paused: false,
       audioReady: false,
+      config: gameConfigSchema.parse({ capacity: 6 }),
       winner: null,
       currentSpeakerSeat: null,
       publicDeaths: [],

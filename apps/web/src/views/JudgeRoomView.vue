@@ -1,9 +1,344 @@
+<script setup lang="ts">
+import { computed, onMounted, reactive, ref, watch } from "vue";
+import { useRouter } from "vue-router";
+
+import type { GameConfig, RoomId } from "@lrs/protocol";
+
+import CountdownTimer from "../components/CountdownTimer.vue";
+import { campLabels, phaseLabel, roleLabels } from "../lib/game";
+import { useJudgeStore } from "../stores/judge";
+
+const judge = useJudgeStore();
+const router = useRouter();
+const roomId = ref("42");
+const capacity = ref<6 | 7>(6);
+const config = reactive({
+  wolvesActionSeconds: 60,
+  witchActionSeconds: 60,
+  seerActionSeconds: 60,
+  hunterActionSeconds: 30,
+  speechSeconds: 120,
+  voteSeconds: 30,
+});
+const localError = ref("");
+
+const activeConfig = computed<GameConfig>(() => ({ capacity: capacity.value, ...config }));
+const isAudioPhase = computed(() => {
+  const phase = judge.snapshot?.phase;
+  return phase !== null && phase !== undefined && phase.endsWith("_audio");
+});
+const canStart = computed(() => {
+  const room = judge.snapshot;
+  if (room === null || !room.audioReady || !judge.roomFull) return false;
+  return room.status === "waiting" || (room.status === "round_ended" && judge.allReady);
+});
+
+watch(
+  () => judge.snapshot,
+  (room) => {
+    if (room === null) return;
+    roomId.value = room.roomId;
+    capacity.value = room.capacity;
+    config.wolvesActionSeconds = room.config.wolvesActionSeconds;
+    config.witchActionSeconds = room.config.witchActionSeconds;
+    config.seerActionSeconds = room.config.seerActionSeconds;
+    config.hunterActionSeconds = room.config.hunterActionSeconds;
+    config.speechSeconds = room.config.speechSeconds;
+    config.voteSeconds = room.config.voteSeconds;
+  },
+);
+
+onMounted(async () => {
+  if (!(await judge.restore())) await router.replace("/judge/login");
+});
+
+async function createRoom(): Promise<void> {
+  if (!/^[1-9][0-9]$/.test(roomId.value)) {
+    localError.value = "房间号必须是 10～99";
+    return;
+  }
+  await run(() => judge.createRoom(roomId.value as RoomId, activeConfig.value));
+}
+
+async function send(event: string, payload: unknown = {}): Promise<void> {
+  await run(() => judge.command(event, payload));
+}
+
+async function closeRoom(): Promise<void> {
+  if (!window.confirm("确定关闭当前房间吗？所有座位令牌将立即失效。")) return;
+  await run(() => judge.closeRoom());
+}
+
+async function rebuildRoom(): Promise<void> {
+  if (!/^[1-9][0-9]$/.test(roomId.value)) {
+    localError.value = "新房间号必须是 10～99";
+    return;
+  }
+  if (!window.confirm("确定重建房间吗？当前玩家将全部离开。")) return;
+  await run(() => judge.rebuildRoom(roomId.value as RoomId, activeConfig.value));
+}
+
+async function run(operation: () => Promise<void>): Promise<void> {
+  localError.value = "";
+  try {
+    await operation();
+  } catch (error) {
+    localError.value = error instanceof Error ? error.message : "操作失败";
+  }
+}
+
+async function logout(): Promise<void> {
+  await judge.logout();
+  await router.replace("/judge/login");
+}
+</script>
+
 <template>
-  <main class="page-shell wide">
-    <section class="card">
-      <p class="eyebrow">法官端</p>
-      <h1>房间控制台</h1>
-      <p class="muted">房间、游戏流程和语音状态将在这里集中管理。</p>
+  <main class="page-shell wide dashboard-shell">
+    <header class="topbar">
+      <div>
+        <p class="eyebrow">法官端</p>
+        <h1>房间控制台</h1>
+      </div>
+      <div class="topbar-actions">
+        <span class="connection-dot" :class="{ online: judge.connected }">
+          {{ judge.connected ? "实时连接正常" : "连接中断" }}
+        </span>
+        <button class="ghost-button" type="button" @click="logout">退出登录</button>
+      </div>
+    </header>
+
+    <p v-if="localError || judge.error" class="error-banner page-message">
+      {{ localError || judge.error }}
+    </p>
+
+    <section v-if="judge.snapshot === null" class="card room-form-card">
+      <p class="eyebrow">创建房间</p>
+      <h2>配置本场游戏</h2>
+      <div class="form-grid">
+        <label class="field">
+          <span>房间号</span>
+          <input v-model="roomId" inputmode="numeric" maxlength="2" />
+        </label>
+        <label class="field">
+          <span>玩家人数</span>
+          <select v-model.number="capacity">
+            <option :value="6">6 人</option>
+            <option :value="7">7 人</option>
+          </select>
+        </label>
+        <label class="field compact-field">
+          <span>狼人行动（秒）</span>
+          <input v-model.number="config.wolvesActionSeconds" type="number" min="5" max="600" />
+        </label>
+        <label class="field compact-field">
+          <span>女巫行动（秒）</span>
+          <input v-model.number="config.witchActionSeconds" type="number" min="5" max="600" />
+        </label>
+        <label class="field compact-field">
+          <span>预言家行动（秒）</span>
+          <input v-model.number="config.seerActionSeconds" type="number" min="5" max="600" />
+        </label>
+        <label class="field compact-field">
+          <span>猎人行动（秒）</span>
+          <input v-model.number="config.hunterActionSeconds" type="number" min="5" max="600" />
+        </label>
+        <label class="field compact-field">
+          <span>每人发言（秒）</span>
+          <input v-model.number="config.speechSeconds" type="number" min="5" max="600" />
+        </label>
+        <label class="field compact-field">
+          <span>投票（秒）</span>
+          <input v-model.number="config.voteSeconds" type="number" min="5" max="600" />
+        </label>
+      </div>
+      <button class="primary-button" type="button" :disabled="judge.submitting" @click="createRoom">
+        创建房间
+      </button>
     </section>
+
+    <template v-else>
+      <section class="dashboard-grid">
+        <article class="card dashboard-card phase-card">
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow">房间 {{ judge.snapshot.roomId }}</p>
+              <h2>{{ phaseLabel(judge.snapshot.phase) }}</h2>
+            </div>
+            <CountdownTimer
+              :deadline-at="judge.snapshot.deadlineAt"
+              :server-now="judge.snapshot.serverNow"
+            />
+          </div>
+          <p v-if="judge.snapshot.winner" class="winner-banner">
+            {{ campLabels[judge.snapshot.winner] }}获胜
+          </p>
+          <div class="control-row">
+            <button
+              class="primary-button"
+              type="button"
+              :disabled="!canStart || judge.submitting"
+              @click="send('judge.game_start')"
+            >
+              {{ judge.snapshot.status === "round_ended" ? "开始下一局" : "开始游戏" }}
+            </button>
+            <button
+              v-if="judge.snapshot.phase !== 'paused'"
+              class="secondary-button"
+              type="button"
+              :disabled="judge.snapshot.status !== 'playing' || judge.submitting"
+              @click="send('judge.pause')"
+            >
+              暂停
+            </button>
+            <button
+              v-else
+              class="secondary-button"
+              type="button"
+              :disabled="judge.submitting"
+              @click="send('judge.resume')"
+            >
+              继续
+            </button>
+            <button
+              v-if="isAudioPhase"
+              class="secondary-button"
+              type="button"
+              :disabled="judge.submitting"
+              @click="send('judge.audio_completed')"
+            >
+              播报完成，继续
+            </button>
+          </div>
+          <div class="audio-readiness">
+            <div>
+              <strong>法官语音</strong>
+              <p>{{ judge.snapshot.audioReady ? "已确认可用" : "开始前必须确认测试音可用" }}</p>
+            </div>
+            <button
+              class="ghost-button"
+              type="button"
+              :disabled="judge.submitting"
+              @click="send('judge.audio_ready', { ready: !judge.snapshot.audioReady })"
+            >
+              {{ judge.snapshot.audioReady ? "取消确认" : "确认语音可用" }}
+            </button>
+          </div>
+        </article>
+
+        <article class="card dashboard-card">
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow">座位状态</p>
+              <h2>{{ judge.snapshot.occupied }} / {{ judge.snapshot.capacity }}</h2>
+            </div>
+            <span v-if="judge.snapshot.status === 'round_ended'" class="muted">
+              已准备 {{ judge.snapshot.players.filter((player) => player.ready).length }} 人
+            </span>
+          </div>
+          <div class="seat-grid">
+            <div
+              v-for="seat in judge.snapshot.capacity"
+              :key="seat"
+              class="seat-card"
+              :class="{ occupied: judge.snapshot.players.some((player) => player.seat === seat) }"
+            >
+              <strong>{{ seat }} 号</strong>
+              <template v-if="judge.snapshot.players.find((player) => player.seat === seat)">
+                <span
+                  :class="
+                    judge.snapshot.players.find((player) => player.seat === seat)?.online
+                      ? 'status-online'
+                      : 'status-offline'
+                  "
+                >
+                  {{
+                    judge.snapshot.players.find((player) => player.seat === seat)?.online
+                      ? "在线"
+                      : "离线"
+                  }}
+                </span>
+                <span v-if="judge.snapshot.status === 'round_ended'">
+                  {{
+                    judge.snapshot.players.find((player) => player.seat === seat)?.ready
+                      ? "已准备"
+                      : "未准备"
+                  }}
+                </span>
+                <span
+                  v-if="judge.snapshot.players.find((player) => player.seat === seat)?.role"
+                  class="role-chip"
+                  >{{
+                    roleLabels[judge.snapshot.players.find((player) => player.seat === seat)!.role!]
+                  }}</span
+                >
+              </template>
+              <span v-else class="muted">等待加入</span>
+            </div>
+          </div>
+        </article>
+      </section>
+
+      <section class="card dashboard-card danger-zone">
+        <div>
+          <p class="eyebrow">房间管理</p>
+          <p class="muted">关闭会使所有令牌失效；重建可修改房间号、人数和计时。</p>
+          <details class="rebuild-settings">
+            <summary>设置重建参数</summary>
+            <div class="form-grid">
+              <label class="field compact-field">
+                <span>新房间号</span>
+                <input v-model="roomId" inputmode="numeric" maxlength="2" />
+              </label>
+              <label class="field compact-field">
+                <span>人数</span>
+                <select v-model.number="capacity">
+                  <option :value="6">6 人</option>
+                  <option :value="7">7 人</option>
+                </select>
+              </label>
+              <label class="field compact-field">
+                <span>狼人行动（秒）</span>
+                <input
+                  v-model.number="config.wolvesActionSeconds"
+                  type="number"
+                  min="5"
+                  max="600"
+                />
+              </label>
+              <label class="field compact-field">
+                <span>女巫行动（秒）</span>
+                <input v-model.number="config.witchActionSeconds" type="number" min="5" max="600" />
+              </label>
+              <label class="field compact-field">
+                <span>预言家行动（秒）</span>
+                <input v-model.number="config.seerActionSeconds" type="number" min="5" max="600" />
+              </label>
+              <label class="field compact-field">
+                <span>猎人行动（秒）</span>
+                <input
+                  v-model.number="config.hunterActionSeconds"
+                  type="number"
+                  min="5"
+                  max="600"
+                />
+              </label>
+              <label class="field compact-field">
+                <span>每人发言（秒）</span>
+                <input v-model.number="config.speechSeconds" type="number" min="5" max="600" />
+              </label>
+              <label class="field compact-field">
+                <span>投票（秒）</span>
+                <input v-model.number="config.voteSeconds" type="number" min="5" max="600" />
+              </label>
+            </div>
+          </details>
+        </div>
+        <div class="control-row">
+          <button class="ghost-button" type="button" @click="rebuildRoom">重建房间</button>
+          <button class="danger-button" type="button" @click="closeRoom">关闭房间</button>
+        </div>
+      </section>
+    </template>
   </main>
 </template>

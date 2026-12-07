@@ -1,0 +1,47 @@
+import type { Camp, GamePhase, Role } from "@lrs/protocol";
+
+export const roleLabels: Record<Role, string> = {
+  wolf: "狼人",
+  seer: "预言家",
+  witch: "女巫",
+  hunter: "猎人",
+  villager: "村民",
+};
+
+export const campLabels: Record<Camp, string> = {
+  wolves: "狼人阵营",
+  good: "好人阵营",
+};
+
+export const phaseLabels: Record<GamePhase, string> = {
+  waiting_for_players: "等待玩家",
+  dealing: "身份分配",
+  night_begin_audio: "夜晚开始",
+  wolves_open_audio: "狼人请睁眼",
+  wolves_action: "狼人行动",
+  wolves_close_audio: "狼人请闭眼",
+  witch_open_audio: "女巫请睁眼",
+  witch_action: "女巫行动",
+  witch_close_audio: "女巫请闭眼",
+  seer_open_audio: "预言家请睁眼",
+  seer_action: "预言家行动",
+  seer_result_audio: "查验结果",
+  seer_close_audio: "预言家请闭眼",
+  night_settlement: "夜间结算",
+  day_announcement_audio: "天亮公布",
+  last_words: "遗言",
+  day_speech: "白天发言",
+  vote_round_1: "第一轮投票",
+  tie_speech: "平票发言",
+  vote_round_2: "第二轮投票",
+  exile_settlement: "放逐结算",
+  hunter_action: "猎人行动",
+  victory_settlement: "胜负结算",
+  round_ended: "本局结束",
+  paused: "游戏已暂停",
+};
+
+export function phaseLabel(phase: string | null): string {
+  if (phase === null) return "等待开始";
+  return phaseLabels[phase as GamePhase] ?? phase;
+}

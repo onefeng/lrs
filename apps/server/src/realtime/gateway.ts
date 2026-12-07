@@ -27,6 +27,7 @@ type Acknowledge = (response: GameCommandAck) => void;
 
 export class RealtimeGateway {
   readonly #io: SocketServer;
+  readonly #judgeConnections = new Set<string>();
   readonly #playerConnections = new Map<string, number>();
 
   constructor(
@@ -46,6 +47,10 @@ export class RealtimeGateway {
   }
 
   broadcastRoom(room: RoomRecord): void {
+    for (const socketId of this.#judgeConnections) {
+      const socket = this.#io.sockets.sockets.get(socketId);
+      if (socket !== undefined) void socket.join(this.#judgeRoom(room.roomId));
+    }
     this.#io.to(this.#judgeRoom(room.roomId)).emit("state.snapshot", projectForJudge(room));
     for (const player of room.players.values()) {
       this.#io
@@ -75,6 +80,8 @@ export class RealtimeGateway {
     socket.emit("session.principal", { kind: principal.kind });
 
     if (principal.kind === "judge") {
+      this.#judgeConnections.add(socket.id);
+      socket.once("disconnect", () => this.#judgeConnections.delete(socket.id));
       this.#registerJudgeCommands(app, socket);
       const room = this.rooms.getActive();
       if (room !== null) {

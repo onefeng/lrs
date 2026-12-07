@@ -1,9 +1,373 @@
+<script setup lang="ts">
+import { computed, onMounted, ref, watch } from "vue";
+import { useRouter } from "vue-router";
+
+import type { PlayerActionPayload, SeatNumber } from "@lrs/protocol";
+
+import CountdownTimer from "../components/CountdownTimer.vue";
+import IdentityCard from "../components/IdentityCard.vue";
+import { campLabels, phaseLabel, roleLabels } from "../lib/game";
+import { usePlayerStore } from "../stores/player";
+
+const player = usePlayerStore();
+const router = useRouter();
+const selectedTarget = ref<SeatNumber | null>(null);
+const targetChosen = ref(false);
+
+const state = computed(() => player.snapshot);
+const selfIsSpeaker = computed(() => state.value?.currentSpeakerSeat === state.value?.self.seat);
+const isSpeechPhase = computed(() =>
+  ["last_words", "day_speech", "tie_speech"].includes(state.value?.phase ?? ""),
+);
+const isVotePhase = computed(() =>
+  ["vote_round_1", "vote_round_2"].includes(state.value?.phase ?? ""),
+);
+
+watch(
+  () => state.value?.phaseInstanceId,
+  () => {
+    selectedTarget.value = null;
+    targetChosen.value = false;
+  },
+);
+
+onMounted(async () => {
+  if (!(await player.restore())) await router.replace("/join");
+});
+
+function chooseTarget(seat: SeatNumber | null): void {
+  selectedTarget.value = seat;
+  targetChosen.value = true;
+}
+
+async function submit(payload: PlayerActionPayload): Promise<void> {
+  try {
+    await player.submit(payload);
+  } catch {
+    // Store keeps the stable error message.
+  }
+}
+
+async function leave(): Promise<void> {
+  try {
+    await player.submit({ type: "leave" });
+    await router.replace("/join");
+  } catch {
+    // Store keeps the stable error message.
+  }
+}
+</script>
+
 <template>
-  <main class="page-shell">
-    <section class="card">
+  <main class="page-shell player-shell">
+    <section v-if="state === null" class="card player-card loading-card">
       <p class="eyebrow">玩家端</p>
-      <h1>等待游戏状态</h1>
-      <p class="muted">连接房间后，这里将显示身份牌和当前可用操作。</p>
+      <h1>正在恢复座位</h1>
+      <p class="muted">{{ player.connecting ? "正在连接房间…" : "等待服务端快照…" }}</p>
+      <p v-if="player.error" class="error-banner">{{ player.error }}</p>
+    </section>
+
+    <section v-else class="player-layout">
+      <header class="player-header card">
+        <div>
+          <p class="eyebrow">房间 {{ state.roomId }}</p>
+          <h1>{{ state.self.seat }} 号玩家</h1>
+        </div>
+        <div class="player-status">
+          <span class="connection-dot" :class="{ online: player.connected }">
+            {{ player.connected ? "已连接" : "连接中断" }}
+          </span>
+          <CountdownTimer :deadline-at="state.deadlineAt" :server-now="state.serverNow" />
+        </div>
+      </header>
+
+      <p v-if="player.error" class="error-banner page-message">{{ player.error }}</p>
+
+      <IdentityCard
+        v-if="state.self.role && state.status !== 'round_ended'"
+        :role="state.self.role"
+      />
+
+      <section class="card player-card phase-summary">
+        <p class="eyebrow">当前流程</p>
+        <h2>{{ phaseLabel(state.phase) }}</h2>
+        <p v-if="state.currentSpeakerSeat" class="muted">
+          当前由 {{ state.currentSpeakerSeat }} 号玩家发言
+        </p>
+        <p v-if="!state.self.alive && state.status === 'playing'" class="death-notice">
+          你已出局，请继续关注公共流程
+        </p>
+      </section>
+
+      <section
+        v-if="state.phase === 'wolves_action' && state.self.role === 'wolf' && state.self.alive"
+        class="card player-card action-card"
+      >
+        <p class="eyebrow">狼人行动</p>
+        <h2>选择今晚的目标</h2>
+        <div class="target-grid">
+          <button
+            v-for="seat in state.self.selectableTargets"
+            :key="seat"
+            class="target-button"
+            :class="{ selected: targetChosen && selectedTarget === seat }"
+            type="button"
+            :disabled="state.self.actionSubmitted || player.submitting"
+            @click="chooseTarget(seat)"
+          >
+            {{ seat }} 号
+          </button>
+          <button
+            class="target-button special"
+            :class="{ selected: targetChosen && selectedTarget === null }"
+            type="button"
+            :disabled="state.self.actionSubmitted || player.submitting"
+            @click="chooseTarget(null)"
+          >
+            空刀
+          </button>
+        </div>
+        <button
+          class="primary-button full-button"
+          type="button"
+          :disabled="
+            !targetChosen || state.self.actionSubmitted || player.submitting || !player.connected
+          "
+          @click="submit({ type: 'wolf', target: selectedTarget })"
+        >
+          {{ state.self.actionSubmitted ? "已提交" : "确认目标" }}
+        </button>
+      </section>
+
+      <section
+        v-if="state.phase === 'witch_action' && state.self.role === 'witch' && state.self.alive"
+        class="card player-card action-card"
+      >
+        <p class="eyebrow">女巫行动</p>
+        <h2>今晚是否使用药物？</h2>
+        <p v-if="state.self.witch?.wolfTarget" class="intel-banner">
+          今晚狼人目标：{{ state.self.witch.wolfTarget }} 号
+        </p>
+        <div class="potion-grid">
+          <button
+            class="secondary-button"
+            type="button"
+            :disabled="
+              !state.self.witch?.antidoteAvailable ||
+              !state.self.witch.wolfTarget ||
+              state.self.actionSubmitted ||
+              player.submitting
+            "
+            @click="submit({ type: 'witch', action: { type: 'antidote' } })"
+          >
+            使用解药
+          </button>
+          <button
+            class="secondary-button"
+            type="button"
+            :disabled="state.self.actionSubmitted || player.submitting"
+            @click="submit({ type: 'witch', action: { type: 'none' } })"
+          >
+            不使用药物
+          </button>
+        </div>
+        <template v-if="state.self.witch?.poisonAvailable">
+          <p class="muted">或选择一名存活玩家使用毒药</p>
+          <div class="target-grid">
+            <button
+              v-for="seat in state.self.selectableTargets"
+              :key="seat"
+              class="target-button"
+              :class="{ selected: targetChosen && selectedTarget === seat }"
+              type="button"
+              :disabled="state.self.actionSubmitted || player.submitting"
+              @click="chooseTarget(seat)"
+            >
+              {{ seat }} 号
+            </button>
+          </div>
+          <button
+            class="primary-button full-button"
+            type="button"
+            :disabled="
+              !targetChosen ||
+              selectedTarget === null ||
+              state.self.actionSubmitted ||
+              player.submitting
+            "
+            @click="submit({ type: 'witch', action: { type: 'poison', target: selectedTarget! } })"
+          >
+            确认使用毒药
+          </button>
+        </template>
+      </section>
+
+      <section
+        v-if="state.phase === 'seer_action' && state.self.role === 'seer' && state.self.alive"
+        class="card player-card action-card"
+      >
+        <p class="eyebrow">预言家行动</p>
+        <h2>选择一名玩家查验</h2>
+        <div class="target-grid">
+          <button
+            v-for="seat in state.self.selectableTargets"
+            :key="seat"
+            class="target-button"
+            :class="{ selected: selectedTarget === seat }"
+            type="button"
+            :disabled="state.self.actionSubmitted || player.submitting"
+            @click="chooseTarget(seat)"
+          >
+            {{ seat }} 号
+          </button>
+        </div>
+        <button
+          class="primary-button full-button"
+          type="button"
+          :disabled="selectedTarget === null || state.self.actionSubmitted || player.submitting"
+          @click="submit({ type: 'seer', target: selectedTarget! })"
+        >
+          确认查验
+        </button>
+      </section>
+
+      <section
+        v-if="
+          state.phase === 'seer_result_audio' && state.self.role === 'seer' && state.self.seerResult
+        "
+        class="card player-card result-card"
+      >
+        <p class="eyebrow">查验结果</p>
+        <h2>{{ state.self.selectedTarget }} 号是{{ campLabels[state.self.seerResult] }}</h2>
+      </section>
+
+      <section v-if="isSpeechPhase" class="card player-card action-card">
+        <p class="eyebrow">发言阶段</p>
+        <h2 v-if="selfIsSpeaker">现在轮到你发言</h2>
+        <h2 v-else>请听 {{ state.currentSpeakerSeat }} 号玩家发言</h2>
+        <button
+          v-if="selfIsSpeaker"
+          class="primary-button full-button"
+          type="button"
+          :disabled="player.submitting || !player.connected"
+          @click="submit({ type: 'finish_speech' })"
+        >
+          结束发言
+        </button>
+      </section>
+
+      <section v-if="isVotePhase && state.self.alive" class="card player-card action-card">
+        <p class="eyebrow">{{ state.phase === "vote_round_2" ? "第二轮投票" : "放逐投票" }}</p>
+        <h2>选择要放逐的玩家</h2>
+        <div class="target-grid">
+          <button
+            v-for="seat in state.self.selectableTargets"
+            :key="seat"
+            class="target-button"
+            :class="{ selected: targetChosen && selectedTarget === seat }"
+            type="button"
+            :disabled="state.self.actionSubmitted || player.submitting"
+            @click="chooseTarget(seat)"
+          >
+            {{ seat }} 号
+          </button>
+          <button
+            class="target-button special"
+            :class="{ selected: targetChosen && selectedTarget === null }"
+            type="button"
+            :disabled="state.self.actionSubmitted || player.submitting"
+            @click="chooseTarget(null)"
+          >
+            弃票
+          </button>
+        </div>
+        <button
+          class="primary-button full-button"
+          type="button"
+          :disabled="!targetChosen || state.self.actionSubmitted || player.submitting"
+          @click="submit({ type: 'vote', target: selectedTarget })"
+        >
+          {{ state.self.actionSubmitted ? "已投票" : "确认投票" }}
+        </button>
+      </section>
+
+      <section
+        v-if="state.phase === 'hunter_action' && state.self.selectableTargets.length > 0"
+        class="card player-card action-card"
+      >
+        <p class="eyebrow">猎人行动</p>
+        <h2>选择开枪目标</h2>
+        <div class="target-grid">
+          <button
+            v-for="seat in state.self.selectableTargets"
+            :key="seat"
+            class="target-button"
+            :class="{ selected: targetChosen && selectedTarget === seat }"
+            type="button"
+            :disabled="player.submitting"
+            @click="chooseTarget(seat)"
+          >
+            {{ seat }} 号
+          </button>
+          <button
+            class="target-button special"
+            :class="{ selected: targetChosen && selectedTarget === null }"
+            type="button"
+            :disabled="player.submitting"
+            @click="chooseTarget(null)"
+          >
+            不开枪
+          </button>
+        </div>
+        <button
+          class="primary-button full-button"
+          type="button"
+          :disabled="!targetChosen || player.submitting"
+          @click="submit({ type: 'hunter', target: selectedTarget })"
+        >
+          确认选择
+        </button>
+      </section>
+
+      <section v-if="state.status === 'round_ended'" class="card player-card end-card">
+        <p class="eyebrow">本局结束</p>
+        <h2>{{ state.winner ? `${campLabels[state.winner]}获胜` : "游戏结束" }}</h2>
+        <div class="reveal-grid">
+          <div v-for="item in state.players" :key="item.seat" class="reveal-card">
+            <strong>{{ item.seat }} 号</strong>
+            <span>{{ item.role ? roleLabels[item.role] : "等待新玩家" }}</span>
+          </div>
+        </div>
+        <button
+          class="primary-button full-button"
+          type="button"
+          :disabled="player.submitting"
+          @click="submit({ type: 'ready', ready: !state.self.ready })"
+        >
+          {{ state.self.ready ? "取消准备" : "再来一局 / 已准备" }}
+        </button>
+        <button
+          class="ghost-button full-button"
+          type="button"
+          :disabled="player.submitting"
+          @click="leave"
+        >
+          退出房间并释放座位
+        </button>
+      </section>
+
+      <section class="card player-card public-board">
+        <p class="eyebrow">场上状态</p>
+        <div class="mini-seat-grid">
+          <span
+            v-for="item in state.players"
+            :key="item.seat"
+            class="mini-seat"
+            :class="{ dead: !item.alive }"
+            >{{ item.seat }}号 · {{ item.alive ? "存活" : "出局" }}</span
+          >
+        </div>
+      </section>
     </section>
   </main>
 </template>

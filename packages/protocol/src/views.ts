@@ -1,4 +1,4 @@
-import type { Camp, Role, RoomId, SeatNumber } from "./game.js";
+import type { Camp, GameConfig, Role, RoomId, SeatNumber } from "./game.js";
 
 export type PublicPlayerView = {
   seat: SeatNumber;
@@ -26,6 +26,7 @@ export type JudgeRoomView = PublicRoomView & {
   serverNow: number;
   paused: boolean;
   audioReady: boolean;
+  config: GameConfig;
   winner: Camp | null;
   currentSpeakerSeat: SeatNumber | null;
   publicDeaths: SeatNumber[];

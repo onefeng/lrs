@@ -27,6 +27,7 @@ export function projectForJudge(room: RoomRecord): JudgeRoomView {
     serverNow: Date.now(),
     paused: room.round?.phase === "paused",
     audioReady: room.audioReady,
+    config: { ...room.config },
     winner: room.round?.winner ?? null,
     currentSpeakerSeat: room.round?.speechQueue[0] ?? null,
     publicDeaths: [...(room.round?.publicDeaths ?? [])],
