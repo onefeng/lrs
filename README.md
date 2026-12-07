@@ -24,7 +24,9 @@ pnpm dev
 pnpm check      # 格式、Lint、类型、测试和构建
 pnpm test       # Vitest 单元与集成测试
 pnpm build      # 构建服务端、共享包和网页
-pnpm test:e2e   # Playwright 场景（后续里程碑实现）
+pnpm test:e2e   # 构建并运行 Playwright 多客户端场景
 ```
+
+首次运行 E2E 需要执行 `pnpm --filter @lrs/e2e exec playwright install chromium`。生产部署使用单个 Docker 镜像，构建前必须把 PRD 第 12 节的全部 `.m4a` 文件放入 `apps/web/public/audio/`。详细步骤见 `DEPLOYMENT.md`。
 
 产品规则、技术方案和开发任务分别见 `product-requirements.md`、`technical-development.md` 和 `task-breakdown.md`。

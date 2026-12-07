@@ -1,0 +1,24 @@
+services:
+  lrs:
+    build:
+      context: .
+    image: lrs:local
+    init: true
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      NODE_ENV: production
+      HOST: 0.0.0.0
+      PORT: 3000
+      STATIC_DIR: /app/apps/web/dist
+      REQUIRE_AUDIO_ASSETS: "true"
+    ports:
+      - "${APP_PORT:-3000}:3000"
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=16m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true

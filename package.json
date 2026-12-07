@@ -12,7 +12,7 @@
     "dev": "pnpm --parallel --filter @lrs/server --filter @lrs/web dev",
     "build": "tsc -b packages/protocol packages/game-core apps/server && pnpm --filter @lrs/web build",
     "test": "pnpm -r --if-present test",
-    "test:e2e": "pnpm --filter @lrs/e2e test",
+    "test:e2e": "pnpm build && pnpm --filter @lrs/e2e test:e2e",
     "lint": "eslint .",
     "typecheck": "tsc -b packages/protocol packages/game-core apps/server && pnpm --filter @lrs/web typecheck",
     "format": "prettier --write .",

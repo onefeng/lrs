@@ -1,4 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
+import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
 
 import { buildApp } from "../src/app.js";
 import type { AppConfig } from "../src/config/env.js";
@@ -10,6 +13,8 @@ const config: AppConfig = {
   adminPasswordHash:
     "$argon2id$v=19$m=65536,t=3,p=4$2pfsibqbIjESMcVzG8gbIw$wP7GZLiMNq3nCwtp9/7jrpQkNrmNxWrXJPG7/LAglOk",
   sessionSecret: "test-session-secret-with-at-least-32-characters",
+  staticDir: null,
+  requireAudioAssets: false,
 };
 
 const apps: Awaited<ReturnType<typeof buildApp>>[] = [];
@@ -27,6 +32,48 @@ describe("server application", () => {
 
     expect(response.statusCode).toBe(200);
     expect(response.json()).toEqual({ ok: true, data: { status: "alive" } });
+    expect(response.headers["x-content-type-options"]).toBe("nosniff");
+    expect(response.headers["x-frame-options"]).toBe("DENY");
+    expect(response.headers["content-security-policy"]).toContain("default-src 'self'");
+  });
+
+  it("serves web assets and falls back to the SPA for browser routes", async () => {
+    const root = await mkdtemp(join(tmpdir(), "lrs-static-"));
+    await mkdir(join(root, "assets"));
+    await mkdir(join(root, "audio"));
+    await writeFile(join(root, "index.html"), "<!doctype html><title>LRS</title>");
+    await writeFile(join(root, "assets", "app.js"), "console.log('ready')");
+    await writeFile(join(root, "audio", "audio_test.m4a"), "fixture");
+
+    try {
+      const app = await buildApp({ ...config, staticDir: root });
+      apps.push(app);
+
+      const route = await app.inject({
+        method: "GET",
+        url: "/judge/room",
+        headers: { accept: "text/html" },
+      });
+      expect(route.statusCode).toBe(200);
+      expect(route.body).toContain("<title>LRS</title>");
+
+      const asset = await app.inject({ method: "GET", url: "/assets/app.js" });
+      expect(asset.statusCode).toBe(200);
+      expect(asset.body).toContain("ready");
+
+      const audio = await app.inject({ method: "GET", url: "/audio/audio_test.m4a" });
+      expect(audio.statusCode).toBe(200);
+      expect(audio.headers["content-type"]).toContain("audio/mp4");
+
+      const api = await app.inject({
+        method: "GET",
+        url: "/api/unknown",
+        headers: { accept: "text/html" },
+      });
+      expect(api.statusCode).toBe(404);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
   });
 
   it("returns the standard not-found response", async () => {
