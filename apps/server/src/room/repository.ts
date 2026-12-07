@@ -1,6 +1,9 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 
-import type { GameConfig, RoomId, SeatNumber } from "@lrs/protocol";
+import type { GameConfig, Role, RoomId, SeatNumber } from "@lrs/protocol";
+import type { DeathCause } from "@lrs/game-core";
+
+import type { RoundState } from "../game/round-state.js";
 
 export type PlayerRecord = {
   id: string;
@@ -8,6 +11,9 @@ export type PlayerRecord = {
   resumeTokenHash: string;
   online: boolean;
   ready: boolean;
+  role: Role | null;
+  alive: boolean;
+  deathCauses: DeathCause[];
 };
 
 export type RoomRecord = {
@@ -16,6 +22,8 @@ export type RoomRecord = {
   config: GameConfig;
   version: number;
   players: Map<string, PlayerRecord>;
+  round: RoundState | null;
+  audioReady: boolean;
 };
 
 function hashToken(token: string): string {
@@ -39,6 +47,8 @@ export class RoomRepository {
       config,
       version: 0,
       players: new Map(),
+      round: null,
+      audioReady: false,
     };
     this.#activeRoom = room;
     return room;
@@ -83,6 +93,9 @@ export class RoomRepository {
       resumeTokenHash: hashToken(resumeToken),
       online: false,
       ready: false,
+      role: null,
+      alive: true,
+      deathCauses: [],
     };
     room.players.set(player.id, player);
     room.version += 1;
@@ -107,6 +120,16 @@ export class RoomRepository {
     }
     player.online = online;
     room.version += 1;
+    return room;
+  }
+
+  setAudioReady(roomId: RoomId, ready: boolean): RoomRecord {
+    const room = this.find(roomId);
+    if (room === null) throw new RoomRepositoryError("ROOM_NOT_FOUND");
+    if (room.audioReady !== ready) {
+      room.audioReady = ready;
+      room.version += 1;
+    }
     return room;
   }
 }

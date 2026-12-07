@@ -25,8 +25,20 @@ describe("room projections", () => {
       occupied: 1,
       version: 1,
     });
-    expect(judge.players).toEqual([{ seat: 1, online: false, ready: false }]);
-    expect(player.self).toEqual({ seat: 1, online: false, ready: false });
+    expect(judge).toMatchObject({
+      phase: null,
+      deadlineAt: null,
+      paused: false,
+      audioReady: false,
+      players: [{ seat: 1, online: false, ready: false }],
+    });
+    expect(player.self).toEqual({
+      seat: 1,
+      online: false,
+      ready: false,
+      role: null,
+      alive: true,
+    });
     expect(player.players).toEqual([{ seat: 1 }]);
 
     for (const view of [anonymous, judge, player]) {

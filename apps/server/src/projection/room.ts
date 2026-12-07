@@ -19,6 +19,10 @@ export function projectForAnonymous(room: RoomRecord): PublicRoomView {
 export function projectForJudge(room: RoomRecord): JudgeRoomView {
   return {
     ...projectBase(room),
+    phase: room.round?.phase ?? null,
+    deadlineAt: room.round?.phaseDeadlineAt ?? null,
+    paused: room.round?.phase === "paused",
+    audioReady: room.audioReady,
     players: [...room.players.values()]
       .sort((left, right) => left.seat - right.seat)
       .map((player) => ({
@@ -36,7 +40,11 @@ export function projectForPlayer(room: RoomRecord, player: PlayerRecord): Player
       seat: player.seat,
       online: player.online,
       ready: player.ready,
+      role: player.role,
+      alive: player.alive,
     },
+    phase: room.round?.phase ?? null,
+    deadlineAt: room.round?.phaseDeadlineAt ?? null,
     players: [...room.players.values()]
       .sort((left, right) => left.seat - right.seat)
       .map((candidate) => ({ seat: candidate.seat })),

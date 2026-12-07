@@ -1,4 +1,4 @@
-import type { RoomId, SeatNumber } from "./game.js";
+import type { Role, RoomId, SeatNumber } from "./game.js";
 
 export type PublicPlayerView = {
   seat: SeatNumber;
@@ -18,6 +18,10 @@ export type PublicRoomView = {
 };
 
 export type JudgeRoomView = PublicRoomView & {
+  phase: string | null;
+  deadlineAt: number | null;
+  paused: boolean;
+  audioReady: boolean;
   players: JudgePlayerView[];
 };
 
@@ -26,6 +30,10 @@ export type PlayerRoomView = PublicRoomView & {
     seat: SeatNumber;
     online: boolean;
     ready: boolean;
+    role: Role | null;
+    alive: boolean;
   };
+  phase: string | null;
+  deadlineAt: number | null;
   players: PublicPlayerView[];
 };
