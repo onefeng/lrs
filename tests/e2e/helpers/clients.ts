@@ -24,9 +24,10 @@ export async function joinPlayers(
   browser: Browser,
   roomId: string,
   count: number,
+  firstSeat = 1,
 ): Promise<PlayerClient[]> {
   const players: PlayerClient[] = [];
-  for (let seat = 1; seat <= count; seat += 1) {
+  for (let seat = firstSeat; seat < firstSeat + count; seat += 1) {
     const context = await browser.newContext();
     const page = await context.newPage();
     await page.goto("/join");

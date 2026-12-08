@@ -63,7 +63,10 @@ export const usePlayerStore = defineStore("player", () => {
 
   function connect(): void {
     if (resumeToken.value === null) return;
-    socket?.disconnect();
+    if (socket !== null) {
+      if (!socket.connected && !socket.active) socket.connect();
+      return;
+    }
     connecting.value = true;
     socket = io({ auth: { resumeToken: resumeToken.value }, transports: ["websocket", "polling"] });
     socket.on("connect", () => {

@@ -68,17 +68,17 @@ export class RealtimeGateway {
   }
 
   #resolvePrincipal(app: FastifyInstance, socket: Socket): Principal {
+    const auth = socket.handshake.auth as SocketAuth;
+    if (typeof auth.resumeToken === "string") {
+      const match = this.rooms.findPlayerByToken(auth.resumeToken);
+      if (match !== null) return { kind: "player", ...match };
+    }
+
     const cookies = app.parseCookie(socket.handshake.headers.cookie ?? "");
     const signedCookie = cookies[ADMIN_SESSION_COOKIE];
     if (signedCookie !== undefined) {
       const unsigned = app.unsignCookie(signedCookie);
       if (unsigned.valid && this.sessions.has(unsigned.value)) return { kind: "judge" };
-    }
-
-    const auth = socket.handshake.auth as SocketAuth;
-    if (typeof auth.resumeToken === "string") {
-      const match = this.rooms.findPlayerByToken(auth.resumeToken);
-      if (match !== null) return { kind: "player", ...match };
     }
     return { kind: "anonymous" };
   }
