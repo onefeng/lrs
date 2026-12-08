@@ -12,6 +12,7 @@ import type {
 } from "@lrs/protocol";
 
 import { apiRequest, errorMessage } from "../lib/api";
+import { createCommandId } from "../lib/uuid";
 
 const TOKEN_KEY = "lrs.player.resume-token";
 
@@ -93,7 +94,7 @@ export const usePlayerStore = defineStore("player", () => {
     error.value = "";
     try {
       const command: ClientCommand = {
-        commandId: crypto.randomUUID(),
+        commandId: createCommandId(),
         roomId: state.roomId,
         phaseInstanceId: state.phaseInstanceId,
         expectedVersion: state.version,

@@ -13,6 +13,7 @@ import type {
 
 import { apiRequest, errorMessage } from "../lib/api";
 import { JudgeAudioQueue } from "../lib/audio-queue";
+import { createCommandId } from "../lib/uuid";
 
 type SessionView = { kind: "anonymous" | "judge" | "player" };
 type CommandAck = { ok: true; data: unknown } | { ok: false; error: ApiError };
@@ -170,7 +171,7 @@ export const useJudgeStore = defineStore("judge", () => {
     error.value = "";
     try {
       const command: ClientCommand = {
-        commandId: crypto.randomUUID(),
+        commandId: createCommandId(),
         roomId: state.roomId,
         expectedVersion: state.version,
         payload,
