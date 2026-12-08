@@ -1,3 +1,6 @@
+import { readdir, stat } from "node:fs/promises";
+import { resolve } from "node:path";
+
 import { describe, expect, it } from "vitest";
 
 import { audioTaskSchema, gameConfigSchema } from "@lrs/protocol";
@@ -25,6 +28,19 @@ describe("audio manifest and task builder", () => {
     expect(audioAssetManifest.every((file) => /^[a-z0-9_]+\.m4a$/.test(file))).toBe(true);
     expect(isAudioAssetFile("audio_test.m4a")).toBe(true);
     expect(isAudioAssetFile("private_target.m4a")).toBe(false);
+  });
+
+  it("ships every non-empty production audio asset", async () => {
+    const audioDirectory = resolve(import.meta.dirname, "../../web/public/audio");
+    const actualFiles = (await readdir(audioDirectory))
+      .filter((file) => file.endsWith(".m4a"))
+      .sort();
+    expect(actualFiles).toEqual([...audioAssetManifest].sort());
+
+    const fileStats = await Promise.all(
+      audioAssetManifest.map((file) => stat(resolve(audioDirectory, file))),
+    );
+    expect(fileStats.every((file) => file.isFile() && file.size > 0)).toBe(true);
   });
 
   it("builds a blocking opening task without private game data", () => {
