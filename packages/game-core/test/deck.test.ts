@@ -18,6 +18,16 @@ function roleCounts(roles: Iterable<Role>): Record<Role, number> {
 }
 
 describe("role deck", () => {
+  it("builds the five-player deck without a hunter", () => {
+    expect(roleCounts(createDeck(5))).toEqual({
+      wolf: 2,
+      seer: 1,
+      witch: 1,
+      hunter: 0,
+      villager: 1,
+    });
+  });
+
   it("builds the documented six-player deck", () => {
     expect(roleCounts(createDeck(6))).toEqual({
       wolf: 2,
@@ -39,12 +49,12 @@ describe("role deck", () => {
   });
 
   it("deals one role to every unique seat", () => {
-    const seats: SeatNumber[] = [1, 2, 3, 4, 5, 6];
+    const seats: SeatNumber[] = [1, 2, 3, 4, 5];
     const roles = dealRoles(seats, () => 0);
 
-    expect(roles.size).toBe(6);
+    expect(roles.size).toBe(5);
     expect([...roles.keys()]).toEqual(seats);
-    expect(roleCounts(roles.values())).toEqual(roleCounts(createDeck(6)));
+    expect(roleCounts(roles.values())).toEqual(roleCounts(createDeck(5)));
   });
 
   it("rejects an invalid random index", () => {

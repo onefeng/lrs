@@ -11,7 +11,7 @@ import { useJudgeStore } from "../stores/judge";
 const judge = useJudgeStore();
 const router = useRouter();
 const roomId = ref("42");
-const capacity = ref<6 | 7>(6);
+const capacity = ref<5 | 6 | 7>(5);
 const config = reactive({
   wolvesActionSeconds: 60,
   witchActionSeconds: 60,
@@ -174,6 +174,7 @@ async function logout(): Promise<void> {
         <label class="field">
           <span>玩家人数</span>
           <select v-model.number="capacity">
+            <option :value="5">5 人</option>
             <option :value="6">6 人</option>
             <option :value="7">7 人</option>
           </select>
@@ -345,6 +346,7 @@ async function logout(): Promise<void> {
               <label class="field compact-field">
                 <span>人数</span>
                 <select v-model.number="capacity">
+                  <option :value="5">5 人</option>
                   <option :value="6">6 人</option>
                   <option :value="7">7 人</option>
                 </select>

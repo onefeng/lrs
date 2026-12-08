@@ -2,12 +2,13 @@ import type { Role, SeatNumber } from "@lrs/protocol";
 
 export type RandomIndex = (maxExclusive: number) => number;
 
-const DECKS: Readonly<Record<6 | 7, readonly Role[]>> = {
+const DECKS: Readonly<Record<5 | 6 | 7, readonly Role[]>> = {
+  5: ["wolf", "wolf", "seer", "witch", "villager"],
   6: ["wolf", "wolf", "seer", "witch", "hunter", "villager"],
   7: ["wolf", "wolf", "seer", "witch", "hunter", "villager", "villager"],
 };
 
-export function createDeck(capacity: 6 | 7): Role[] {
+export function createDeck(capacity: 5 | 6 | 7): Role[] {
   return [...DECKS[capacity]];
 }
 
@@ -30,8 +31,8 @@ export function dealRoles(
   seats: readonly SeatNumber[],
   randomIndex: RandomIndex,
 ): ReadonlyMap<SeatNumber, Role> {
-  if (seats.length !== 6 && seats.length !== 7) {
-    throw new RangeError("A game requires exactly 6 or 7 seats");
+  if (seats.length !== 5 && seats.length !== 6 && seats.length !== 7) {
+    throw new RangeError("A game requires exactly 5, 6, or 7 seats");
   }
 
   const uniqueSeats = new Set(seats);

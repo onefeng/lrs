@@ -50,7 +50,7 @@ export const gamePhaseSchema = z.enum([
 export type GamePhase = z.infer<typeof gamePhaseSchema>;
 
 export const gameConfigSchema = z.object({
-  capacity: z.union([z.literal(6), z.literal(7)]),
+  capacity: z.union([z.literal(5), z.literal(6), z.literal(7)]),
   wolvesActionSeconds: z.number().int().positive().default(60),
   witchActionSeconds: z.number().int().positive().default(60),
   seerActionSeconds: z.number().int().positive().default(60),

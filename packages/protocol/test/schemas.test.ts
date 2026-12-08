@@ -18,8 +18,8 @@ describe("protocol schemas", () => {
   });
 
   it("applies the documented timer defaults", () => {
-    expect(gameConfigSchema.parse({ capacity: 6 })).toEqual({
-      capacity: 6,
+    expect(gameConfigSchema.parse({ capacity: 5 })).toEqual({
+      capacity: 5,
       wolvesActionSeconds: 60,
       witchActionSeconds: 60,
       seerActionSeconds: 60,

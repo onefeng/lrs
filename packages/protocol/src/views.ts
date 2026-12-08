@@ -14,7 +14,7 @@ export type JudgePlayerView = PublicPlayerView & {
 export type PublicRoomView = {
   roomId: RoomId;
   status: "waiting" | "playing" | "round_ended" | "closed";
-  capacity: 6 | 7;
+  capacity: 5 | 6 | 7;
   occupied: number;
   version: number;
 };
