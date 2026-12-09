@@ -69,6 +69,14 @@ describe("audio manifest and task builder", () => {
     ]);
   });
 
+  it("keeps the seer result visible for two extra seconds", () => {
+    const room = startedRoom();
+    room.round!.phase = "seer_result_audio";
+    expect(buildAudioTask(room, 2)?.clips).toEqual([
+      { file: "seer_result_ready.m4a", pauseAfterMs: 2_000 },
+    ]);
+  });
+
   it("announces the hunter's target before continuing to last words", () => {
     const room = startedRoom();
     room.round!.phase = "hunter_result_audio";

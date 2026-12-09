@@ -182,6 +182,7 @@ select:focus-visible {
 
 .ghost-button:disabled,
 .danger-button:disabled,
+.secondary-button:disabled,
 .target-button:disabled {
   cursor: not-allowed;
   opacity: 0.5;

@@ -185,11 +185,13 @@ async function leave(): Promise<void> {
             @click="submitWitch({ type: 'antidote' })"
           >
             {{
-              witchChoice === "antidote"
-                ? player.submitting
-                  ? "正在提交解药…"
-                  : "解药已提交"
-                : "使用解药"
+              !state.self.witch?.antidoteAvailable
+                ? "解药已使用"
+                : witchChoice === "antidote"
+                  ? player.submitting
+                    ? "正在提交解药…"
+                    : "解药已提交"
+                  : "使用解药"
             }}
           </button>
           <button
@@ -223,31 +225,39 @@ async function leave(): Promise<void> {
               {{ seat }} 号
             </button>
           </div>
-          <button
-            class="primary-button full-button"
-            :class="{ selected: witchChoice === 'poison' }"
-            type="button"
-            :disabled="
-              !targetChosen ||
-              selectedTarget === null ||
-              state.self.actionSubmitted ||
-              player.submitting
-            "
-            @click="submitWitch({ type: 'poison', target: selectedTarget! })"
-          >
-            {{
-              witchChoice === "poison"
+        </template>
+        <button
+          class="primary-button full-button"
+          :class="{ selected: witchChoice === 'poison' }"
+          type="button"
+          :disabled="
+            !state.self.witch?.poisonAvailable ||
+            !targetChosen ||
+            selectedTarget === null ||
+            state.self.actionSubmitted ||
+            player.submitting
+          "
+          @click="submitWitch({ type: 'poison', target: selectedTarget! })"
+        >
+          {{
+            !state.self.witch?.poisonAvailable
+              ? "毒药已使用"
+              : witchChoice === "poison"
                 ? player.submitting
                   ? "正在提交毒药…"
                   : "毒药已提交"
                 : "确认使用毒药"
-            }}
-          </button>
-        </template>
+          }}
+        </button>
       </section>
 
       <section
-        v-if="state.phase === 'seer_action' && state.self.role === 'seer' && state.self.alive"
+        v-if="
+          state.phase === 'seer_action' &&
+          state.self.role === 'seer' &&
+          state.self.alive &&
+          !state.self.seerResult
+        "
         class="card player-card action-card"
       >
         <p class="eyebrow">预言家行动</p>
@@ -277,7 +287,9 @@ async function leave(): Promise<void> {
 
       <section
         v-if="
-          state.phase === 'seer_result_audio' && state.self.role === 'seer' && state.self.seerResult
+          ['seer_action', 'seer_result_audio'].includes(state.phase ?? '') &&
+          state.self.role === 'seer' &&
+          state.self.seerResult
         "
         class="card player-card result-card"
       >

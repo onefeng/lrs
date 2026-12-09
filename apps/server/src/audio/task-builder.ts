@@ -49,7 +49,14 @@ export function buildAudioTask(room: RoomRecord, sequence: number): AudioTask | 
         true,
       );
     case "seer_result_audio":
-      return task(round.phaseInstanceId, sequence, ["seer_result_ready.m4a"], "announcement", true);
+      return task(
+        round.phaseInstanceId,
+        sequence,
+        ["seer_result_ready.m4a"],
+        "announcement",
+        true,
+        2_000,
+      );
     case "seer_close_audio":
       return task(round.phaseInstanceId, sequence, ["seer_close.m4a"], "phase_close", true);
     case "day_announcement_audio":
@@ -179,12 +186,18 @@ function task(
   files: readonly AudioAssetFile[],
   purpose: AudioTask["purpose"],
   blocking: boolean,
+  finalPauseAfterMs?: number,
 ): AudioTask {
   return {
     taskId: randomUUID(),
     phaseInstanceId,
     sequence,
-    clips: files.map((file) => ({ file })),
+    clips: files.map((file, index) => ({
+      file,
+      ...(finalPauseAfterMs !== undefined && index === files.length - 1
+        ? { pauseAfterMs: finalPauseAfterMs }
+        : {}),
+    })),
     purpose,
     blocking,
   };
