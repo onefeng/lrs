@@ -3,6 +3,7 @@ import type { FastifyInstance } from "fastify";
 import {
   createRoomSchema,
   joinRoomSchema,
+  kickPlayerParamsSchema,
   rebuildRoomSchema,
   roomConfirmationSchema,
 } from "@lrs/protocol";
@@ -19,6 +20,8 @@ const roomErrorMessages: Record<RoomRepositoryError["code"], string> = {
   ROOM_FULL: "房间人数已满",
   ROOM_ALREADY_STARTED: "游戏已经开始，无法加入",
   ROOM_CLOSED: "房间已经关闭",
+  PLAYER_NOT_FOUND: "该座位没有玩家",
+  PLAYER_REMOVAL_NOT_ALLOWED: "游戏进行中，无法移出玩家",
 };
 
 export async function registerRoomRoutes(
@@ -27,6 +30,7 @@ export async function registerRoomRoutes(
   sessions: AdminSessionStore,
   confirmations: RoomConfirmationStore,
   onRoomChanged: (room: RoomRecord) => void,
+  onPlayerKicked: (playerId: string) => void,
 ): Promise<void> {
   app.post("/api/v1/rooms", { preHandler: requireJudge(sessions) }, async (request, reply) => {
     const input = createRoomSchema.parse(request.body);
@@ -91,6 +95,28 @@ export async function registerRoomRoutes(
     }
     return { ok: true, data: projectForAnonymous(room) };
   });
+
+  app.delete(
+    "/api/v1/rooms/:roomId/players/:seat",
+    { preHandler: requireJudge(sessions) },
+    async (request, reply) => {
+      const params = kickPlayerParamsSchema.parse(request.params);
+      try {
+        const { room, player } = rooms.kickPlayer(params.roomId, params.seat);
+        onPlayerKicked(player.id);
+        onRoomChanged(room);
+        return { ok: true, data: projectForJudge(room) };
+      } catch (error) {
+        if (error instanceof RoomRepositoryError) {
+          return reply.status(error.code === "PLAYER_NOT_FOUND" ? 404 : 409).send({
+            ok: false,
+            error: { code: error.code, message: roomErrorMessages[error.code] },
+          });
+        }
+        throw error;
+      }
+    },
+  );
 
   app.post(
     "/api/v1/rooms/:roomId/confirmation",

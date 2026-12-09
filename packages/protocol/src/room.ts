@@ -15,6 +15,12 @@ export const joinRoomSchema = z.object({
 
 export type JoinRoomInput = z.infer<typeof joinRoomSchema>;
 
+export const kickPlayerParamsSchema = joinRoomSchema.extend({
+  seat: z.coerce.number().pipe(seatNumberSchema),
+});
+
+export type KickPlayerParams = z.infer<typeof kickPlayerParamsSchema>;
+
 export const joinedPlayerSchema = z.object({
   roomId: roomIdSchema,
   seat: seatNumberSchema,

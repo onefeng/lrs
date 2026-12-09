@@ -207,6 +207,22 @@ select:focus-visible {
   background: rgb(151 112 22 / 30%);
 }
 
+.submission-feedback {
+  margin: 12px 0;
+  padding: 12px 14px;
+  border: 1px solid rgb(88 183 130 / 40%);
+  border-radius: 12px;
+  color: #bce8ca;
+  background: rgb(49 133 87 / 16%);
+  font-weight: 700;
+}
+
+.secondary-button.selected,
+.primary-button.selected {
+  border-color: #75c995;
+  box-shadow: 0 0 0 2px rgb(117 201 149 / 20%);
+}
+
 .death-notice {
   color: #d7d4cb;
   background: rgb(255 255 255 / 7%);
@@ -366,6 +382,12 @@ select:focus-visible {
   border-color: rgb(223 105 110 / 35%);
   color: #f7f3e8;
   background: rgb(180 50 56 / 9%);
+}
+
+.seat-kick-button {
+  min-height: 36px;
+  margin-top: 4px;
+  padding: 0 10px;
 }
 
 .role-chip {
@@ -530,6 +552,47 @@ select:focus-visible {
   text-decoration: line-through;
 }
 
+.history-list {
+  display: grid;
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.history-entry {
+  padding: 14px;
+  border: 1px solid rgb(255 255 255 / 9%);
+  border-radius: 14px;
+  background: rgb(255 255 255 / 4%);
+}
+
+.history-entry p {
+  margin: 8px 0 0;
+}
+
+.history-result {
+  color: #f2c271;
+  font-weight: 700;
+}
+
+.history-tally {
+  color: #c9c7ce;
+}
+
+.ballot-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.ballot-chip {
+  padding: 8px 10px;
+  border-radius: 9px;
+  color: #ddd9ce;
+  background: rgb(255 255 255 / 6%);
+  text-align: center;
+}
+
 @media (max-width: 760px) {
   .dashboard-grid,
   .form-grid {
@@ -555,6 +618,10 @@ select:focus-visible {
   .mini-seat-grid,
   .potion-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .ballot-grid {
+    grid-template-columns: 1fr;
   }
 
   .player-shell {

@@ -1,0 +1,31 @@
+import { describe, expect, it } from "vitest";
+
+import { RoomRepository, type RoomRepositoryError } from "../src/room/repository.js";
+
+describe("RoomRepository.kickPlayer", () => {
+  it("removes a player only before a round or after it ends", () => {
+    const rooms = new RoomRepository();
+    const room = rooms.create("42", {
+      capacity: 5,
+      wolvesActionSeconds: 60,
+      witchActionSeconds: 60,
+      seerActionSeconds: 60,
+      hunterActionSeconds: 30,
+      speechSeconds: 120,
+      voteSeconds: 30,
+    });
+    const joined = rooms.join("42");
+    const player = rooms.findPlayerByToken(joined.resumeToken)?.player;
+
+    expect(rooms.kickPlayer("42", joined.seat).player.id).toBe(player?.id);
+    expect(rooms.findPlayerByToken(joined.resumeToken)).toBeNull();
+
+    rooms.join("42");
+    room.status = "playing";
+    expect(() => rooms.kickPlayer("42", 1)).toThrowError(
+      expect.objectContaining<Partial<RoomRepositoryError>>({
+        code: "PLAYER_REMOVAL_NOT_ALLOWED",
+      }),
+    );
+  });
+});

@@ -103,6 +103,15 @@ export function buildAudioTask(room: RoomRecord, sequence: number): AudioTask | 
       return task(round.phaseInstanceId, sequence, ["vote_begin.m4a"], "phase_open", false);
     case "vote_round_2":
       return task(round.phaseInstanceId, sequence, ["revote_begin.m4a"], "phase_open", false);
+    case "exile_settlement":
+      if (round.exiledSeat === null) return null;
+      return task(
+        round.phaseInstanceId,
+        sequence,
+        ["exiled_player_prefix.m4a", playerClip(round.exiledSeat)],
+        "announcement",
+        true,
+      );
     case "hunter_action":
       return task(
         round.phaseInstanceId,
@@ -111,6 +120,17 @@ export function buildAudioTask(room: RoomRecord, sequence: number): AudioTask | 
         "phase_open",
         false,
       );
+    case "hunter_result_audio": {
+      const target = round.latestDeaths[0];
+      if (target === undefined) return null;
+      return task(
+        round.phaseInstanceId,
+        sequence,
+        ["hunter_target_prefix.m4a", playerClip(target), "hunter_end.m4a"],
+        "announcement",
+        true,
+      );
+    }
     case "round_ended":
       if (round.winner === null) return null;
       return task(

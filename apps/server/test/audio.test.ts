@@ -14,7 +14,6 @@ function startedRoom() {
   const rooms = new RoomRepository();
   const room = rooms.create("42", gameConfigSchema.parse({ capacity: 6 }));
   for (let index = 0; index < 6; index += 1) rooms.join("42");
-  rooms.setAudioReady("42", true);
   new RoundMachine(
     () => 1_000,
     () => 0,
@@ -68,6 +67,32 @@ describe("audio manifest and task builder", () => {
       "conjunction_and.m4a",
       "player_4.m4a",
     ]);
+  });
+
+  it("announces the hunter's target before continuing to last words", () => {
+    const room = startedRoom();
+    room.round!.phase = "hunter_result_audio";
+    room.round!.latestDeaths = [3];
+    const task = buildAudioTask(room, 3);
+    expect(task).toMatchObject({
+      blocking: true,
+      clips: [
+        { file: "hunter_target_prefix.m4a" },
+        { file: "player_3.m4a" },
+        { file: "hunter_end.m4a" },
+      ],
+    });
+  });
+
+  it("announces the exiled player before continuing to last words", () => {
+    const room = startedRoom();
+    room.round!.phase = "exile_settlement";
+    room.round!.exiledSeat = 4;
+    const task = buildAudioTask(room, 4);
+    expect(task).toMatchObject({
+      blocking: true,
+      clips: [{ file: "exiled_player_prefix.m4a" }, { file: "player_4.m4a" }],
+    });
   });
 
   it("maps timed phases to a single ten-second reminder", () => {

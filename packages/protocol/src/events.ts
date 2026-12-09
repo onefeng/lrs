@@ -12,8 +12,6 @@ export const clientCommandSchema = z.object({
 
 export type ClientCommand = z.infer<typeof clientCommandSchema>;
 
-export const audioReadyPayloadSchema = z.object({ ready: z.boolean() });
-
 export const playerActionPayloadSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("wolf"), target: seatNumberSchema.nullable() }),
   z.object({

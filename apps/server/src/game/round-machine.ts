@@ -33,7 +33,6 @@ export class RoundMachine {
       throw new RoundMachineError("GAME_ALREADY_STARTED");
     }
     if (room.players.size !== room.config.capacity) throw new RoundMachineError("ROOM_NOT_FULL");
-    if (!room.audioReady) throw new RoundMachineError("AUDIO_NOT_READY");
     if (
       room.status === "round_ended" &&
       [...room.players.values()].some((player) => !player.ready)
@@ -77,6 +76,7 @@ export class RoundMachine {
       seerResults: new Map(),
       pendingDeaths: [],
       publicDeaths: [],
+      history: [],
       latestDeaths: [],
       lastWordsQueue: [],
       speechQueue: [],
@@ -124,6 +124,25 @@ export class RoundMachine {
         break;
       case "day_announcement_audio":
         this.#beginDeathFollowup(room, "day_speech", round.latestDeaths);
+        break;
+      case "hunter_result_audio": {
+        if (round.winner !== null) {
+          room.status = "round_ended";
+          this.#enter(room, "round_ended");
+          break;
+        }
+        const existingHunters = [...round.hunterQueue];
+        const destination = round.postDeathDestination ?? "next_night";
+        this.#beginDeathFollowup(room, destination, round.latestDeaths, existingHunters);
+        break;
+      }
+      case "exile_settlement":
+        if (round.winner !== null) {
+          room.status = "round_ended";
+          this.#enter(room, "round_ended");
+        } else {
+          this.#beginDeathFollowup(room, "next_night", round.latestDeaths);
+        }
         break;
       default:
         throw new RoundMachineError("INVALID_PHASE");
@@ -355,6 +374,11 @@ export class RoundMachine {
       player.deathCauses = state.deathCauses;
     }
     round.publicDeaths.push(...settled.newlyDead);
+    round.history.push({
+      type: "night",
+      night: round.nightNumber,
+      deaths: [...settled.newlyDead],
+    });
     round.latestDeaths = settled.newlyDead;
     round.pendingDeaths = [];
     round.winner = determineWinner(settled.players);
@@ -446,8 +470,33 @@ export class RoundMachine {
 
   #settleVote(room: RoomRecord): void {
     const round = this.#round(room);
-    const aliveVoters = [...room.players.values()].filter((player) => player.alive);
-    const result = resolveVote(aliveVoters.map((player) => round.votes.get(player.id) ?? null));
+    const aliveVoters = [...room.players.values()]
+      .filter((player) => player.alive)
+      .sort((left, right) => left.seat - right.seat);
+    const ballots = aliveVoters.map((player) => ({
+      voter: player.seat,
+      target: round.votes.get(player.id) ?? null,
+    }));
+    const result = resolveVote(ballots.map((ballot) => ballot.target));
+    const counts = new Map<SeatNumber | null, number>();
+    for (const ballot of ballots) {
+      counts.set(ballot.target, (counts.get(ballot.target) ?? 0) + 1);
+    }
+    round.history.push({
+      type: "vote",
+      day: round.nightNumber,
+      round: round.phase === "vote_round_1" ? 1 : 2,
+      ballots,
+      tally: [...counts.entries()]
+        .map(([target, count]) => ({ target, count }))
+        .sort((left, right) => (left.target ?? 8) - (right.target ?? 8)),
+      result:
+        result.kind === "exile"
+          ? { kind: "exile", seat: result.seat }
+          : result.kind === "tie"
+            ? { kind: "tie", seats: [...result.seats] }
+            : { kind: "no_exile" },
+    });
     if (result.kind === "exile") {
       this.#exile(room, result.seat);
       return;
@@ -469,12 +518,7 @@ export class RoundMachine {
     round.publicDeaths.push(...settled.newlyDead);
     round.latestDeaths = settled.newlyDead;
     round.winner = determineWinner(settled.players);
-    if (round.winner !== null) {
-      room.status = "round_ended";
-      this.#enter(room, "round_ended");
-      return;
-    }
-    this.#beginDeathFollowup(room, "next_night", settled.newlyDead);
+    this.#enter(room, "exile_settlement");
   }
 
   #finishHunterAction(room: RoomRecord, target: SeatNumber | null): void {
@@ -489,14 +533,7 @@ export class RoundMachine {
     round.publicDeaths.push(...settled.newlyDead);
     round.latestDeaths = settled.newlyDead;
     round.winner = determineWinner(settled.players);
-    if (round.winner !== null) {
-      room.status = "round_ended";
-      this.#enter(room, "round_ended");
-      return;
-    }
-    const existingHunters = [...round.hunterQueue];
-    const destination = round.postDeathDestination ?? "next_night";
-    this.#beginDeathFollowup(room, destination, settled.newlyDead, existingHunters);
+    this.#enter(room, "hunter_result_audio");
   }
 
   #startNextNight(room: RoomRecord): void {
@@ -620,7 +657,6 @@ export class RoundMachineError extends Error {
       | "GAME_ALREADY_STARTED"
       | "GAME_NOT_STARTED"
       | "ROOM_NOT_FULL"
-      | "AUDIO_NOT_READY"
       | "PLAYERS_NOT_READY"
       | "INVALID_PHASE"
       | "ACTION_ALREADY_SUBMITTED"

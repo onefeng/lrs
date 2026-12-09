@@ -86,6 +86,10 @@ export const usePlayerStore = defineStore("player", () => {
     socket.on("state.snapshot", (next: PlayerRoomView) => {
       snapshot.value = next;
     });
+    socket.on("player.kicked", (payload: { message?: unknown }) => {
+      clearSession();
+      error.value = typeof payload.message === "string" ? payload.message : "你已被管理员移出房间";
+    });
   }
 
   async function submit(payload: PlayerActionPayload): Promise<void> {

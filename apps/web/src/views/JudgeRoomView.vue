@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 
-import type { GameConfig, RoomId } from "@lrs/protocol";
+import type { GameConfig, RoomId, SeatNumber } from "@lrs/protocol";
 
 import CountdownTimer from "../components/CountdownTimer.vue";
 import { campLabels, phaseLabel, roleLabels } from "../lib/game";
@@ -28,7 +28,7 @@ let wakeLock: { release: () => Promise<void> } | null = null;
 const activeConfig = computed<GameConfig>(() => ({ capacity: capacity.value, ...config }));
 const canStart = computed(() => {
   const room = judge.snapshot;
-  if (room === null || !room.audioReady || !judge.roomFull) return false;
+  if (room === null || !judge.roomFull) return false;
   return room.status === "waiting" || (room.status === "round_ended" && judge.allReady);
 });
 
@@ -47,6 +47,13 @@ watch(
   },
 );
 
+watch(
+  () => judge.audioLeader,
+  (active) => {
+    if (active) void requestWakeLock();
+  },
+);
+
 onMounted(async () => {
   document.addEventListener("visibilitychange", handleVisibility);
   if (!(await judge.restore())) await router.replace("/judge/login");
@@ -58,14 +65,12 @@ onBeforeUnmount(() => {
 
 function handleVisibility(): void {
   pageVisible.value = document.visibilityState === "visible";
-  if (pageVisible.value && judge.audioEnabled) void requestWakeLock();
+  if (pageVisible.value && judge.audioLeader) void requestWakeLock();
 }
 
-async function enableAudio(): Promise<void> {
+async function playAudioTest(): Promise<void> {
   await run(async () => {
     await judge.testAudio();
-    if (!window.confirm("是否清楚听到“语音测试成功”？请同时确认法官设备未静音。")) return;
-    await judge.confirmAudioReady();
     await requestWakeLock();
   });
 }
@@ -121,6 +126,11 @@ async function rebuildRoom(): Promise<void> {
   }
   if (!window.confirm("确定重建房间吗？当前玩家将全部离开。")) return;
   await run(() => judge.rebuildRoom(roomId.value as RoomId, activeConfig.value));
+}
+
+async function kickPlayer(seat: number): Promise<void> {
+  if (!window.confirm(`确定将 ${seat} 号玩家移出房间吗？该玩家需要重新加入。`)) return;
+  await run(() => judge.kickPlayer(seat as SeatNumber));
 }
 
 async function run(operation: () => Promise<void>): Promise<void> {
@@ -247,7 +257,7 @@ async function logout(): Promise<void> {
               v-else
               class="secondary-button"
               type="button"
-              :disabled="judge.submitting || !judge.snapshot.audioReady"
+              :disabled="judge.submitting"
               @click="send('judge.resume')"
             >
               继续
@@ -256,13 +266,7 @@ async function logout(): Promise<void> {
           <div class="audio-readiness">
             <div>
               <strong>法官语音</strong>
-              <p>
-                {{
-                  judge.snapshot.audioReady && judge.audioEnabled
-                    ? "播放器已启用"
-                    : "开始前必须播放测试音并人工确认"
-                }}
-              </p>
+              <p>{{ judge.audioLeader ? "语音播放已自动开启" : "等待当前设备成为语音主连接" }}</p>
               <p v-if="judge.pendingAudioTask">
                 语音任务 {{ judge.pendingAudioTask.sequence }} 等待或正在播放
               </p>
@@ -271,10 +275,10 @@ async function logout(): Promise<void> {
             <button
               class="ghost-button"
               type="button"
-              :disabled="judge.submitting || !judge.audioLeader"
-              @click="judge.audioEnabled ? run(() => judge.disableAudio()) : enableAudio()"
+              :disabled="judge.submitting || !judge.audioLeader || judge.pendingAudioTask !== null"
+              @click="playAudioTest"
             >
-              {{ judge.audioEnabled ? "停用语音" : "播放测试音并启用" }}
+              播放测试音（可选）
             </button>
           </div>
         </article>
@@ -325,6 +329,15 @@ async function logout(): Promise<void> {
                     roleLabels[judge.snapshot.players.find((player) => player.seat === seat)!.role!]
                   }}</span
                 >
+                <button
+                  v-if="['waiting', 'round_ended'].includes(judge.snapshot.status)"
+                  class="danger-button seat-kick-button"
+                  type="button"
+                  :disabled="judge.submitting"
+                  @click="kickPlayer(seat)"
+                >
+                  移出玩家
+                </button>
               </template>
               <span v-else class="muted">等待加入</span>
             </div>

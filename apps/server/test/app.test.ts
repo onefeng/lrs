@@ -207,4 +207,50 @@ describe("server application", () => {
     });
     expect(restored.json()).toEqual({ ok: true, data: { kind: "anonymous" } });
   });
+
+  it("allows the judge to kick a player and invalidates the resume token", async () => {
+    const app = await buildApp(config);
+    apps.push(app);
+    const login = await app.inject({
+      method: "POST",
+      url: "/api/v1/auth/login",
+      payload: { username: "admin", password: "123456" },
+    });
+    const adminCookies = {
+      lrs_admin_session:
+        login.cookies.find((item) => item.name === "lrs_admin_session")?.value ?? "",
+    };
+    await app.inject({
+      method: "POST",
+      url: "/api/v1/rooms",
+      cookies: adminCookies,
+      payload: { roomId: "42", config: { capacity: 6 } },
+    });
+    const joined = await app.inject({ method: "POST", url: "/api/v1/rooms/42/join" });
+    const resumeToken = joined.json().data.resumeToken as string;
+
+    const unauthorized = await app.inject({
+      method: "DELETE",
+      url: "/api/v1/rooms/42/players/1",
+    });
+    expect(unauthorized.statusCode).toBe(401);
+
+    const kicked = await app.inject({
+      method: "DELETE",
+      url: "/api/v1/rooms/42/players/1",
+      cookies: adminCookies,
+    });
+    expect(kicked.statusCode).toBe(200);
+    expect(kicked.json().data).toMatchObject({ occupied: 0, version: 2 });
+
+    const restored = await app.inject({
+      method: "GET",
+      url: "/api/v1/session",
+      headers: { authorization: `Bearer ${resumeToken}` },
+    });
+    expect(restored.json()).toEqual({ ok: true, data: { kind: "anonymous" } });
+
+    const replacement = await app.inject({ method: "POST", url: "/api/v1/rooms/42/join" });
+    expect(replacement.json().data).toMatchObject({ seat: 1 });
+  });
 });

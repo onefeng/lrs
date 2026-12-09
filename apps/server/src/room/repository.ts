@@ -23,7 +23,6 @@ export type RoomRecord = {
   version: number;
   players: Map<string, PlayerRecord>;
   round: RoundState | null;
-  audioReady: boolean;
   audio: {
     sequence: number;
     currentTask: AudioTask | null;
@@ -54,7 +53,6 @@ export class RoomRepository {
       version: 0,
       players: new Map(),
       round: null,
-      audioReady: false,
       audio: {
         sequence: 0,
         currentTask: null,
@@ -137,22 +135,25 @@ export class RoomRepository {
     return room;
   }
 
-  setAudioReady(roomId: RoomId, ready: boolean): RoomRecord {
-    const room = this.find(roomId);
-    if (room === null) throw new RoomRepositoryError("ROOM_NOT_FOUND");
-    if (room.audioReady !== ready) {
-      room.audioReady = ready;
-      room.version += 1;
-    }
-    return room;
-  }
-
   leaveAfterRound(roomId: RoomId, playerId: string): RoomRecord {
     const room = this.find(roomId);
     if (room === null) throw new RoomRepositoryError("ROOM_NOT_FOUND");
     if (room.status !== "round_ended") throw new RoomRepositoryError("ROOM_ALREADY_STARTED");
     if (room.players.delete(playerId)) room.version += 1;
     return room;
+  }
+
+  kickPlayer(roomId: RoomId, seat: SeatNumber): { room: RoomRecord; player: PlayerRecord } {
+    const room = this.find(roomId);
+    if (room === null) throw new RoomRepositoryError("ROOM_NOT_FOUND");
+    if (room.status !== "waiting" && room.status !== "round_ended") {
+      throw new RoomRepositoryError("PLAYER_REMOVAL_NOT_ALLOWED");
+    }
+    const player = [...room.players.values()].find((candidate) => candidate.seat === seat);
+    if (player === undefined) throw new RoomRepositoryError("PLAYER_NOT_FOUND");
+    room.players.delete(player.id);
+    room.version += 1;
+    return { room, player };
   }
 }
 
@@ -163,7 +164,9 @@ export class RoomRepositoryError extends Error {
       | "ROOM_ALREADY_EXISTS"
       | "ROOM_FULL"
       | "ROOM_ALREADY_STARTED"
-      | "ROOM_CLOSED",
+      | "ROOM_CLOSED"
+      | "PLAYER_NOT_FOUND"
+      | "PLAYER_REMOVAL_NOT_ALLOWED",
   ) {
     super(code);
   }

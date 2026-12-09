@@ -1,11 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import {
-  audioReadyPayloadSchema,
-  gameConfigSchema,
-  playerActionPayloadSchema,
-  roomIdSchema,
-} from "../src/index.js";
+import { gameConfigSchema, playerActionPayloadSchema, roomIdSchema } from "../src/index.js";
 
 describe("protocol schemas", () => {
   it("accepts a valid room id", () => {
@@ -30,7 +25,6 @@ describe("protocol schemas", () => {
   });
 
   it("validates realtime command payloads", () => {
-    expect(audioReadyPayloadSchema.parse({ ready: true })).toEqual({ ready: true });
     expect(playerActionPayloadSchema.parse({ type: "wolf", target: null })).toEqual({
       type: "wolf",
       target: null,

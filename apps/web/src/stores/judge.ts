@@ -9,6 +9,7 @@ import type {
   GameConfig,
   JudgeRoomView,
   RoomId,
+  SeatNumber,
 } from "@lrs/protocol";
 
 import { apiRequest, errorMessage } from "../lib/api";
@@ -26,7 +27,6 @@ export const useJudgeStore = defineStore("judge", () => {
   const submitting = ref(false);
   const error = ref("");
   const audioLeader = ref(false);
-  const audioEnabled = ref(false);
   const audioError = ref("");
   const pendingAudioTask = ref<AudioTask | null>(null);
   let socket: Socket | null = null;
@@ -42,8 +42,7 @@ export const useJudgeStore = defineStore("judge", () => {
       if (pendingAudioTask.value?.taskId === task.taskId) pendingAudioTask.value = null;
     },
     failed: async (task, errorCode) => {
-      audioEnabled.value = false;
-      audioError.value = "语音播放失败，游戏已自动暂停。请重新播放测试音后恢复。";
+      audioError.value = "语音播放失败，游戏已自动暂停。请检查设备后继续，系统会重试当前语音。";
       await command("audio.failed", { taskId: task.taskId, errorCode });
     },
   });
@@ -86,7 +85,6 @@ export const useJudgeStore = defineStore("judge", () => {
     socket = null;
     authenticated.value = false;
     connected.value = false;
-    audioEnabled.value = false;
     audioLeader.value = false;
     audioQueue.setEnabled(false);
     audioQueue.clearPending();
@@ -103,7 +101,6 @@ export const useJudgeStore = defineStore("judge", () => {
     });
     socket.on("disconnect", () => {
       connected.value = false;
-      audioEnabled.value = false;
       audioQueue.setEnabled(false);
     });
     socket.on("connect_error", (cause) => {
@@ -116,14 +113,14 @@ export const useJudgeStore = defineStore("judge", () => {
     });
     socket.on("audio.leader", (state: { active: boolean }) => {
       audioLeader.value = state.active;
-      if (!state.active) {
-        audioEnabled.value = false;
-        audioQueue.setEnabled(false);
+      audioQueue.setEnabled(state.active);
+      if (state.active && pendingAudioTask.value !== null) {
+        audioQueue.enqueue(pendingAudioTask.value);
       }
     });
     socket.on("audio.task", (task: AudioTask) => {
       pendingAudioTask.value = task;
-      if (audioEnabled.value && audioLeader.value) audioQueue.enqueue(task);
+      if (audioLeader.value) audioQueue.enqueue(task);
     });
   }
 
@@ -162,6 +159,24 @@ export const useJudgeStore = defineStore("judge", () => {
     });
   }
 
+  async function kickPlayer(seat: SeatNumber): Promise<void> {
+    const room = snapshot.value;
+    if (room === null) return;
+    submitting.value = true;
+    error.value = "";
+    try {
+      snapshot.value = await apiRequest<JudgeRoomView>(
+        `/api/v1/rooms/${room.roomId}/players/${seat}`,
+        { method: "DELETE" },
+      );
+    } catch (cause) {
+      error.value = errorMessage(cause);
+      throw cause;
+    } finally {
+      submitting.value = false;
+    }
+  }
+
   async function command(event: string, payload: unknown = {}): Promise<void> {
     const state = snapshot.value;
     if (socket === null || !connected.value || state === null) {
@@ -180,7 +195,7 @@ export const useJudgeStore = defineStore("judge", () => {
       const ack = await emitWithAck(socket, event, command);
       if (!ack.ok) throw new Error(ack.error.message);
       if (event === "judge.pause") audioQueue.setEnabled(false);
-      if (event === "judge.resume" && audioEnabled.value) {
+      if (event === "judge.resume" && audioLeader.value) {
         audioQueue.setEnabled(true);
         if (pendingAudioTask.value !== null) audioQueue.enqueue(pendingAudioTask.value);
       }
@@ -202,20 +217,6 @@ export const useJudgeStore = defineStore("judge", () => {
     }
   }
 
-  async function confirmAudioReady(): Promise<void> {
-    await command("judge.audio_ready", { ready: true });
-    audioEnabled.value = true;
-    audioError.value = "";
-    audioQueue.setEnabled(true);
-    if (pendingAudioTask.value !== null) audioQueue.enqueue(pendingAudioTask.value);
-  }
-
-  async function disableAudio(): Promise<void> {
-    audioQueue.setEnabled(false);
-    audioEnabled.value = false;
-    await command("judge.audio_ready", { ready: false });
-  }
-
   return {
     authenticated,
     snapshot,
@@ -223,7 +224,6 @@ export const useJudgeStore = defineStore("judge", () => {
     submitting,
     error,
     audioLeader,
-    audioEnabled,
     audioError,
     pendingAudioTask,
     roomFull,
@@ -234,10 +234,9 @@ export const useJudgeStore = defineStore("judge", () => {
     createRoom,
     closeRoom,
     rebuildRoom,
+    kickPlayer,
     command,
     testAudio,
-    confirmAudioReady,
-    disableAudio,
   };
 });
 

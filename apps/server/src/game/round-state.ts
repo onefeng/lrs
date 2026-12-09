@@ -1,4 +1,4 @@
-import type { Camp, GamePhase, SeatNumber } from "@lrs/protocol";
+import type { Camp, GameHistoryEntry, GamePhase, SeatNumber } from "@lrs/protocol";
 import type { PendingDeath, WitchAction, WitchInventory } from "@lrs/game-core";
 
 export type RoundState = {
@@ -20,6 +20,7 @@ export type RoundState = {
   seerResults: Map<string, Camp>;
   pendingDeaths: PendingDeath[];
   publicDeaths: SeatNumber[];
+  history: GameHistoryEntry[];
   latestDeaths: SeatNumber[];
   lastWordsQueue: SeatNumber[];
   speechQueue: SeatNumber[];

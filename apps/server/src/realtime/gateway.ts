@@ -5,7 +5,6 @@ import { ZodError } from "zod";
 import {
   audioTaskAckPayloadSchema,
   audioTaskFailurePayloadSchema,
-  audioReadyPayloadSchema,
   clientCommandSchema,
   playerActionPayloadSchema,
 } from "@lrs/protocol";
@@ -65,6 +64,12 @@ export class RealtimeGateway {
         .to(this.#playerRoom(player.id))
         .emit("state.snapshot", projectForPlayer(room, player));
     }
+  }
+
+  kickPlayer(playerId: string): void {
+    const playerRoom = this.#playerRoom(playerId);
+    this.#io.to(playerRoom).emit("player.kicked", { message: "你已被管理员移出房间" });
+    this.#io.in(playerRoom).disconnectSockets(true);
   }
 
   #resolvePrincipal(app: FastifyInstance, socket: Socket): Principal {
@@ -129,20 +134,13 @@ export class RealtimeGateway {
         return;
       }
       this.#playerConnections.delete(player.id);
+      if (!room.players.has(player.id)) return;
       const disconnectedRoom = this.rooms.setPlayerOnline(room.roomId, player.id, false);
       if (disconnectedRoom !== null) this.broadcastRoom(disconnectedRoom);
     });
   }
 
   #registerJudgeCommands(app: FastifyInstance, socket: Socket): void {
-    socket.on("judge.audio_ready", (raw: unknown, acknowledge?: Acknowledge) => {
-      if (!this.#requireAudioLeader(socket, acknowledge)) return;
-      void this.#handle(app, acknowledge, async () => {
-        const command = clientCommandSchema.parse(raw);
-        const payload = audioReadyPayloadSchema.parse(command.payload);
-        return this.games.setAudioReady(command, payload.ready);
-      });
-    });
     socket.on("judge.game_start", (raw: unknown, acknowledge?: Acknowledge) => {
       void this.#handle(app, acknowledge, () => this.games.start(clientCommandSchema.parse(raw)));
     });

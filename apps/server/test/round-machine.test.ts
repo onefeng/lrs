@@ -11,7 +11,6 @@ function createFullRoom() {
   const rooms = new RoomRepository();
   const room = rooms.create("42", gameConfigSchema.parse({ capacity: 6 }));
   for (let index = 0; index < 6; index += 1) rooms.join("42");
-  rooms.setAudioReady("42", true);
   return room;
 }
 
@@ -53,7 +52,7 @@ function finishSpeechPhase(machine: RoundMachine, room: RoomRecord, phase: strin
 }
 
 describe("round machine", () => {
-  it("requires a full room and enabled judge audio", () => {
+  it("requires only a full room before starting", () => {
     const rooms = new RoomRepository();
     const room = rooms.create("42", gameConfigSchema.parse({ capacity: 6 }));
     const machine = new RoundMachine(
@@ -62,7 +61,8 @@ describe("round machine", () => {
     );
     expect(() => machine.start(room)).toThrow("ROOM_NOT_FULL");
     for (let index = 0; index < 6; index += 1) rooms.join("42");
-    expect(() => machine.start(room)).toThrow("AUDIO_NOT_READY");
+    expect(() => machine.start(room)).not.toThrow();
+    expect(room.round?.phase).toBe("night_begin_audio");
   });
 
   it("deals private roles and completes the first night", () => {
@@ -111,6 +111,7 @@ describe("round machine", () => {
     machine.advanceAudio(room);
     expect(target.alive).toBe(false);
     expect(room.round?.publicDeaths).toEqual([target.seat]);
+    expect(room.round?.history).toEqual([{ type: "night", night: 1, deaths: [target.seat] }]);
     expect(room.round?.phase).toBe("day_announcement_audio");
   });
 
@@ -184,7 +185,20 @@ describe("round machine", () => {
     for (const voter of [...room.players.values()].filter((player) => player.alive)) {
       machine.submitVote(room, voter.id, wolf.seat);
     }
+    expect(room.round?.history.at(-1)).toEqual({
+      type: "vote",
+      day: 1,
+      round: 1,
+      ballots: [...room.players.values()]
+        .filter((player) => player.alive || player.id === wolf.id)
+        .sort((left, right) => left.seat - right.seat)
+        .map((player) => ({ voter: player.seat, target: wolf.seat })),
+      tally: [{ target: wolf.seat, count: 5 }],
+      result: { kind: "exile", seat: wolf.seat },
+    });
     expect(wolf.alive).toBe(false);
+    expect(room.round?.phase).toBe("exile_settlement");
+    machine.advanceAudio(room);
     expect(room.round?.phase).toBe("last_words");
     machine.finishSpeech(room, wolf.id);
     expect(room.round?.phase).toBe("night_begin_audio");
@@ -212,6 +226,16 @@ describe("round machine", () => {
     for (const [index, voter] of players.entries()) {
       machine.submitVote(room, voter.id, index < 3 ? players[0]!.seat : players[1]!.seat);
     }
+    expect(room.round?.history.at(-1)).toMatchObject({
+      type: "vote",
+      day: 1,
+      round: 1,
+      tally: [
+        { target: players[0]!.seat, count: 3 },
+        { target: players[1]!.seat, count: 3 },
+      ],
+      result: { kind: "tie", seats: [players[0]!.seat, players[1]!.seat] },
+    });
     expect(room.round?.phase).toBe("tie_speech");
     expect(room.round?.tieCandidates).toEqual([players[0]!.seat, players[1]!.seat]);
     finishSpeechPhase(machine, room, "tie_speech");
@@ -220,6 +244,12 @@ describe("round machine", () => {
     for (const [index, voter] of players.entries()) {
       machine.submitVote(room, voter.id, index < 3 ? players[0]!.seat : players[1]!.seat);
     }
+    expect(room.round?.history.at(-1)).toMatchObject({
+      type: "vote",
+      day: 1,
+      round: 2,
+      result: { kind: "tie", seats: [players[0]!.seat, players[1]!.seat] },
+    });
     expect(room.round?.phase).toBe("night_begin_audio");
     expect(players.every((player) => player.alive)).toBe(true);
   });
@@ -250,6 +280,8 @@ describe("round machine", () => {
     );
     machine.submitHunterAction(room, hunter.id, target.seat);
     expect(target.alive).toBe(false);
+    expect(room.round?.phase).toBe("hunter_result_audio");
+    machine.advanceAudio(room);
     expect(room.round?.phase).toBe("last_words");
   });
 
@@ -269,6 +301,8 @@ describe("round machine", () => {
       machine.submitVote(room, voter.id, wolves[1]!.seat);
     }
 
+    expect(room.round?.phase).toBe("exile_settlement");
+    machine.advanceAudio(room);
     expect(room.status).toBe("round_ended");
     expect(room.round?.winner).toBe("good");
     expect(projectForJudge(room).players.every((player) => player.role !== undefined)).toBe(true);

@@ -30,13 +30,13 @@ describe("room projections", () => {
       phase: null,
       deadlineAt: null,
       paused: false,
-      audioReady: false,
       audioTaskPending: false,
       audioError: null,
       config: gameConfigSchema.parse({ capacity: 6 }),
       winner: null,
       currentSpeakerSeat: null,
       publicDeaths: [],
+      history: [],
       players: [{ seat: 1, online: false, ready: false, alive: true }],
     });
     expect(player.self).toEqual({
@@ -52,6 +52,7 @@ describe("room projections", () => {
       witch: null,
     });
     expect(player.players).toEqual([{ seat: 1, alive: true }]);
+    expect(player.history).toEqual([]);
 
     for (const view of [anonymous, judge, player]) {
       expect(JSON.stringify(view)).not.toContain("resumeToken");
@@ -63,7 +64,6 @@ describe("room projections", () => {
     const rooms = new RoomRepository();
     const room = rooms.create("42", gameConfigSchema.parse({ capacity: 6 }));
     for (let index = 0; index < 6; index += 1) rooms.join("42");
-    rooms.setAudioReady("42", true);
     const machine = new RoundMachine(
       () => 1_000,
       () => 0,

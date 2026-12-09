@@ -240,6 +240,7 @@ interface GameRound {
   };
   pendingDeaths: PendingDeath[];
   publicDeaths: PublicDeath[];
+  history: GameHistoryEntry[];
   winner: Camp | null;
 }
 ```
@@ -282,6 +283,7 @@ type GamePhase =
   | "vote_round_2"
   | "exile_settlement"
   | "hunter_action"
+  | "hunter_result_audio"
   | "victory_settlement"
   | "round_ended"
   | "paused";
@@ -307,9 +309,9 @@ type GamePhase =
 ```text
 存活玩家依座位号发言
   → 第一轮投票
-  ├─ 唯一最高票 → 放逐 → 遗言 → 猎人 → 胜负检查
+  ├─ 唯一最高票 → 记录逐人票型和票数 → 放逐结果播报 → 遗言 → 猎人 → 猎人结果播报 → 胜负检查
   ├─ 最高票平票 → 平票玩家依次发言 → 第二轮投票
-  │    ├─ 唯一最高票 → 放逐 → 遗言 → 猎人 → 胜负检查
+  │    ├─ 唯一最高票 → 记录逐人票型和票数 → 放逐结果播报 → 遗言 → 猎人 → 猎人结果播报 → 胜负检查
   │    └─ 再次平票 → 无人出局 → 下一夜
   └─ 全部弃票 / 无有效目标 → 无人出局 → 下一夜
 ```
@@ -389,6 +391,7 @@ remainingMs = Math.max(0, phaseDeadlineAt - Date.now());
 - 法官刷新或重连后，旧连接立即失去播放权限。
 - 玩家协议中不存在播放事件，玩家静态页面也不预加载音频文件。
 - 服务端维护待播放任务和已确认任务，不依赖法官端自行决定播报顺序。
+- 新的法官语音主连接自动接管播放，无需独立的启用/停用状态；测试音只用于人工现场检查，不参与开局校验。
 
 ### 9.2 播放任务
 
@@ -420,22 +423,15 @@ interface AudioTask {
 
 - 阻塞型任务未收到 `completed` 前，状态机不得进入依赖该播报的下一阶段。
 - `taskId` 必须幂等；法官端记录最近完成的任务，重复收到时只返回确认，不重复播放。
-- 播放失败后服务端自动暂停游戏，法官端显示错误和“重新启用语音 / 重新播放”入口。
-- 法官端断线后服务端自动暂停流程。重连后必须重新播放测试音并取得用户手势，才能恢复。
+- 播放失败后服务端自动暂停游戏并保留当前任务；管理员继续游戏后，语音主连接自动重试该任务。
+- 法官端断线后服务端自动暂停流程。重连成为语音主连接后自动恢复播放，不要求测试音确认。
 - “重新播放当前语音”创建新的播放尝试 ID，但引用同一业务任务，不改变游戏结算状态。
 
-### 9.4 音频状态检测
+### 9.4 音频状态与可选测试
 
-法官端启用语音时依次执行：
+法官连接取得 `audio_leader` 后自动创建或恢复播放队列，并接收当前待播放任务。页面同时尝试获取 Screen Wake Lock，并监听 `visibilitychange`、网络状态、播放中断和音频错误。
 
-1. 用户主动点击启用按钮。
-2. 创建或恢复音频上下文。
-3. 播放 `audio_test.m4a`。
-4. 验证 `play()` 成功且收到播放结束事件。
-5. 尝试获取 Screen Wake Lock；失败时给出醒目提示，但不阻断电脑端使用。
-6. 监听 `visibilitychange`、网络状态、播放中断和音频错误。
-
-浏览器无法可靠检测系统是否静音或实际音量，因此界面必须要求管理员人工确认听到测试音，不能声称已经自动验证扬声器音量。
+管理员可在没有正式语音任务播放时点击测试按钮播放 `audio_test.m4a`。测试结果不写入服务端状态，也不影响开始游戏。浏览器无法可靠检测系统是否静音或实际音量，因此测试音只能作为现场人工检查，界面不能声称已自动验证扬声器音量。
 
 ## 10. 身份认证与会话恢复
 
@@ -500,6 +496,7 @@ projectForAnonymous(roomState): PublicRoomView;
 - 当前阶段是否已完成必要提交的匿名状态。
 - 倒计时、暂停状态和语音状态。
 - 游戏结束后的全部身份。
+- 已公开的夜间死亡记录，以及投票结束后的逐人票型、票数和结算结果。
 
 禁止包含：
 
@@ -517,6 +514,7 @@ projectForAnonymous(roomState): PublicRoomView;
 - 当前阶段允许选择的目标列表。
 - 仅属于本人的查验结果、女巫药物状态等私密信息。
 - 游戏结束后的全部身份。
+- 已公开的夜间死亡记录，以及投票结束后的逐人票型、票数和结算结果。
 
 目标列表必须由服务端计算后发送，提交时服务端仍需要重新校验。
 
@@ -541,6 +539,7 @@ projectForAnonymous(roomState): PublicRoomView;
 | DELETE | `/rooms/:roomId` | 管理员 | 关闭房间 |
 | POST | `/rooms/:roomId/rebuild` | 管理员 | 二次确认后重建房间 |
 | POST | `/rooms/:roomId/join` | 匿名 | 玩家加入并分配座位 |
+| DELETE | `/rooms/:roomId/players/:seat` | 管理员 | 等待开局或局后移出玩家并撤销其会话 |
 | POST | `/rooms/:roomId/leave` | 玩家 | 结束后退出并释放座位 |
 | GET | `/rooms/:roomId/snapshot` | 已认证 | 获取权限范围内状态快照 |
 | GET | `/health/live` | 匿名 | 进程存活检查 |
@@ -595,7 +594,6 @@ projectForAnonymous(roomState): PublicRoomView;
 | `game.start` | 法官 | 开始首局或下一局 |
 | `game.pause` | 法官 | 暂停游戏 |
 | `game.resume` | 法官 | 继续游戏 |
-| `audio.enableConfirmed` | 法官 | 测试音人工确认成功 |
 | `audio.received` | 法官 | 已接收播放任务 |
 | `audio.completed` | 法官 | 播放成功 |
 | `audio.failed` | 法官 | 播放失败或中断 |
@@ -751,7 +749,7 @@ function determineWinner(players: Player[]): Camp | null {
 - 客户端断线后停止接受新的本地操作。
 - 重连成功先请求完整快照，再恢复界面。
 - 玩家重连不改变座位和提交状态。
-- 法官重连后游戏保持暂停，必须重新确认语音能力。
+- 法官重连后游戏保持暂停；新语音主连接自动启用，管理员点击继续后恢复待播任务。
 
 ## 17. 日志、监控与脱敏
 

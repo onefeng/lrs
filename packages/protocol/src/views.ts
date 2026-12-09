@@ -19,19 +19,39 @@ export type PublicRoomView = {
   version: number;
 };
 
+export type NightHistoryEntry = {
+  type: "night";
+  night: number;
+  deaths: SeatNumber[];
+};
+
+export type VoteHistoryEntry = {
+  type: "vote";
+  day: number;
+  round: 1 | 2;
+  ballots: Array<{ voter: SeatNumber; target: SeatNumber | null }>;
+  tally: Array<{ target: SeatNumber | null; count: number }>;
+  result:
+    | { kind: "exile"; seat: SeatNumber }
+    | { kind: "tie"; seats: SeatNumber[] }
+    | { kind: "no_exile" };
+};
+
+export type GameHistoryEntry = NightHistoryEntry | VoteHistoryEntry;
+
 export type JudgeRoomView = PublicRoomView & {
   phase: string | null;
   phaseInstanceId: string | null;
   deadlineAt: number | null;
   serverNow: number;
   paused: boolean;
-  audioReady: boolean;
   audioTaskPending: boolean;
   audioError: string | null;
   config: GameConfig;
   winner: Camp | null;
   currentSpeakerSeat: SeatNumber | null;
   publicDeaths: SeatNumber[];
+  history: GameHistoryEntry[];
   players: JudgePlayerView[];
 };
 
@@ -60,5 +80,6 @@ export type PlayerRoomView = PublicRoomView & {
   winner: Camp | null;
   currentSpeakerSeat: SeatNumber | null;
   publicDeaths: SeatNumber[];
+  history: GameHistoryEntry[];
   players: PublicPlayerView[];
 };

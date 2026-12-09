@@ -26,6 +26,16 @@ test.describe("judge and isolated player clients", () => {
       await players[0]?.page.reload();
       await expect(players[0]!.page.getByRole("heading", { name: "2 号玩家" })).toBeVisible();
       await expect(players[1]!.page.getByRole("heading", { name: "3 号玩家" })).toBeVisible();
+
+      page.once("dialog", (dialog) => dialog.accept());
+      await page
+        .locator(".seat-card")
+        .filter({ hasText: "2 号" })
+        .getByRole("button", { name: "移出玩家" })
+        .click();
+      await expect(page.getByRole("heading", { name: "5 / 6" })).toBeVisible();
+      await expect(players[0]!.page.getByRole("heading", { name: "加入房间" })).toBeVisible();
+      await expect(players[0]!.page.getByText("你已被管理员移出房间")).toBeVisible();
     } finally {
       await sharedSessionPlayer.close();
       await closePlayers(players);

@@ -5,6 +5,7 @@ import { useRouter } from "vue-router";
 import type { PlayerActionPayload, SeatNumber } from "@lrs/protocol";
 
 import CountdownTimer from "../components/CountdownTimer.vue";
+import GameHistory from "../components/GameHistory.vue";
 import IdentityCard from "../components/IdentityCard.vue";
 import { campLabels, phaseLabel, roleLabels } from "../lib/game";
 import { usePlayerStore } from "../stores/player";
@@ -13,6 +14,7 @@ const player = usePlayerStore();
 const router = useRouter();
 const selectedTarget = ref<SeatNumber | null>(null);
 const targetChosen = ref(false);
+const witchChoice = ref<"antidote" | "none" | "poison" | null>(null);
 
 const state = computed(() => player.snapshot);
 const selfIsSpeaker = computed(() => state.value?.currentSpeakerSeat === state.value?.self.seat);
@@ -28,10 +30,19 @@ watch(
   () => {
     selectedTarget.value = null;
     targetChosen.value = false;
+    witchChoice.value = null;
+  },
+);
+
+watch(
+  () => player.hasSession,
+  (hasSession) => {
+    if (!hasSession) void router.replace("/join");
   },
 );
 
 onMounted(async () => {
+  if (player.connecting || player.connected) return;
   if (!(await player.restore())) await router.replace("/join");
 });
 
@@ -40,12 +51,21 @@ function chooseTarget(seat: SeatNumber | null): void {
   targetChosen.value = true;
 }
 
-async function submit(payload: PlayerActionPayload): Promise<void> {
+async function submit(payload: PlayerActionPayload): Promise<boolean> {
   try {
     await player.submit(payload);
+    return true;
   } catch {
     // Store keeps the stable error message.
+    return false;
   }
+}
+
+async function submitWitch(
+  action: Extract<PlayerActionPayload, { type: "witch" }>["action"],
+): Promise<void> {
+  witchChoice.value = action.type;
+  if (!(await submit({ type: "witch", action }))) witchChoice.value = null;
 }
 
 async function leave(): Promise<void> {
@@ -148,9 +168,13 @@ async function leave(): Promise<void> {
         <p v-if="state.self.witch?.wolfTarget" class="intel-banner">
           今晚狼人目标：{{ state.self.witch.wolfTarget }} 号
         </p>
+        <p v-if="witchChoice !== null" class="submission-feedback">
+          {{ player.submitting ? "正在提交女巫行动…" : "女巫行动已提交，请等待流程继续" }}
+        </p>
         <div class="potion-grid">
           <button
             class="secondary-button"
+            :class="{ selected: witchChoice === 'antidote' }"
             type="button"
             :disabled="
               !state.self.witch?.antidoteAvailable ||
@@ -158,17 +182,30 @@ async function leave(): Promise<void> {
               state.self.actionSubmitted ||
               player.submitting
             "
-            @click="submit({ type: 'witch', action: { type: 'antidote' } })"
+            @click="submitWitch({ type: 'antidote' })"
           >
-            使用解药
+            {{
+              witchChoice === "antidote"
+                ? player.submitting
+                  ? "正在提交解药…"
+                  : "解药已提交"
+                : "使用解药"
+            }}
           </button>
           <button
             class="secondary-button"
+            :class="{ selected: witchChoice === 'none' }"
             type="button"
             :disabled="state.self.actionSubmitted || player.submitting"
-            @click="submit({ type: 'witch', action: { type: 'none' } })"
+            @click="submitWitch({ type: 'none' })"
           >
-            不使用药物
+            {{
+              witchChoice === "none"
+                ? player.submitting
+                  ? "正在提交不使用药物…"
+                  : "已提交不使用药物"
+                : "不使用药物"
+            }}
           </button>
         </div>
         <template v-if="state.self.witch?.poisonAvailable">
@@ -188,6 +225,7 @@ async function leave(): Promise<void> {
           </div>
           <button
             class="primary-button full-button"
+            :class="{ selected: witchChoice === 'poison' }"
             type="button"
             :disabled="
               !targetChosen ||
@@ -195,9 +233,15 @@ async function leave(): Promise<void> {
               state.self.actionSubmitted ||
               player.submitting
             "
-            @click="submit({ type: 'witch', action: { type: 'poison', target: selectedTarget! } })"
+            @click="submitWitch({ type: 'poison', target: selectedTarget! })"
           >
-            确认使用毒药
+            {{
+              witchChoice === "poison"
+                ? player.submitting
+                  ? "正在提交毒药…"
+                  : "毒药已提交"
+                : "确认使用毒药"
+            }}
           </button>
         </template>
       </section>
@@ -355,6 +399,8 @@ async function leave(): Promise<void> {
           退出房间并释放座位
         </button>
       </section>
+
+      <GameHistory :history="state.history" />
 
       <section class="card player-card public-board">
         <p class="eyebrow">场上状态</p>

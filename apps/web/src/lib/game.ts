@@ -36,6 +36,7 @@ export const phaseLabels: Record<GamePhase, string> = {
   vote_round_2: "第二轮投票",
   exile_settlement: "放逐结算",
   hunter_action: "猎人行动",
+  hunter_result_audio: "猎人结果",
   victory_settlement: "胜负结算",
   round_ended: "本局结束",
   paused: "游戏已暂停",

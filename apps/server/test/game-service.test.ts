@@ -8,7 +8,7 @@ import { GameService } from "../src/game/game-service.js";
 import { RoundMachine } from "../src/game/round-machine.js";
 import { RoomRepository, type RoomRecord } from "../src/room/repository.js";
 
-function createRoom(options: { full?: boolean; audioReady?: boolean } = {}): {
+function createRoom(options: { full?: boolean } = {}): {
   rooms: RoomRepository;
   room: RoomRecord;
 } {
@@ -17,7 +17,6 @@ function createRoom(options: { full?: boolean; audioReady?: boolean } = {}): {
   if (options.full !== false) {
     for (let index = 0; index < 6; index += 1) rooms.join("42");
   }
-  if (options.audioReady !== false) rooms.setAudioReady("42", true);
   return { rooms, room };
 }
 
@@ -147,7 +146,7 @@ describe("game service", () => {
     service.dispose();
   });
 
-  it("enforces start prerequisites and role authorization", async () => {
+  it("requires a full room and enforces role authorization", async () => {
     const partial = createRoom({ full: false });
     const partialService = deterministicService(partial.rooms);
     expect(await partialService.start(command(partial.room))).toMatchObject({
@@ -155,14 +154,6 @@ describe("game service", () => {
       error: { code: "ROOM_NOT_FULL" },
     });
     partialService.dispose();
-
-    const muted = createRoom({ audioReady: false });
-    const mutedService = deterministicService(muted.rooms);
-    expect(await mutedService.start(command(muted.room))).toMatchObject({
-      ok: false,
-      error: { code: "AUDIO_NOT_READY" },
-    });
-    mutedService.dispose();
 
     const { rooms, room } = createRoom();
     const service = deterministicService(rooms);
@@ -236,13 +227,19 @@ describe("game service", () => {
     const service = deterministicService(rooms);
     await service.start(command(room));
     const openingTask = room.audio.currentTask!;
+    const failureCommand = command(room);
+    expect(openingTask.phaseInstanceId).toBe(failureCommand.phaseInstanceId);
 
-    const failed = await service.failAudio(command(room), openingTask.taskId, "MEDIA_ERROR");
+    const failed = await service.failAudio(failureCommand, openingTask.taskId, "MEDIA_ERROR");
 
     expect(failed.ok).toBe(true);
     expect(room.round?.phase).toBe("paused");
-    expect(room.audioReady).toBe(false);
     expect(room.audio.errorCode).toBe("MEDIA_ERROR");
+    expect(room.audio.currentTask?.taskId).toBe(openingTask.taskId);
+
+    const resumed = await service.resume(command(room));
+    expect(resumed.ok).toBe(true);
+    expect(room.round?.phase).toBe("night_begin_audio");
     expect(room.audio.currentTask?.taskId).toBe(openingTask.taskId);
     service.dispose();
   });

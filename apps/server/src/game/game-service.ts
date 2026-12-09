@@ -52,13 +52,14 @@ const errorMessages: Record<ErrorCode, string> = {
   ROOM_NOT_FULL: "房间人数未满",
   ROOM_ALREADY_STARTED: "游戏已经开始",
   ROOM_CLOSED: "房间已经关闭",
+  PLAYER_NOT_FOUND: "该座位没有玩家",
+  PLAYER_REMOVAL_NOT_ALLOWED: "游戏进行中，无法移出玩家",
   GAME_NOT_STARTED: "游戏尚未开始",
   INVALID_PHASE: "当前阶段不接受此操作",
   ACTION_ALREADY_SUBMITTED: "本阶段已经提交过操作",
   INVALID_TARGET: "目标不合法",
   INVALID_ACTION: "操作不合法",
   STALE_STATE: "客户端状态已过期，请刷新后重试",
-  AUDIO_NOT_READY: "请先确认法官端语音可用",
   PLAYERS_NOT_READY: "玩家尚未全部准备",
   INVALID_CREDENTIALS: "用户名或密码错误",
   CONFIRMATION_REQUIRED: "需要二次确认",
@@ -83,13 +84,6 @@ export class GameService {
     this.#syncAudio(room);
     this.#reschedule(room);
     this.#broadcast(room);
-  }
-
-  setAudioReady(command: ClientCommand, ready: boolean): Promise<GameCommandAck> {
-    return this.#execute(command, {}, (room) => {
-      this.rooms.setAudioReady(room.roomId, ready);
-      if (ready) room.audio.errorCode = null;
-    });
   }
 
   start(command: ClientCommand): Promise<GameCommandAck> {
@@ -134,7 +128,6 @@ export class GameService {
         throw new RoundMachineError("INVALID_PHASE");
       }
       room.audio.errorCode = errorCode;
-      this.rooms.setAudioReady(room.roomId, false);
       if (room.round?.phase !== "paused") this.machine.pause(room);
     });
   }
@@ -144,7 +137,6 @@ export class GameService {
     return runtime.queue.enqueue(() => {
       const room = this.rooms.find(roomId);
       if (room === null) return;
-      this.rooms.setAudioReady(roomId, false);
       if (room.status === "playing" && room.round?.phase !== "paused") this.machine.pause(room);
       this.#reschedule(room);
       this.#broadcast(room);
@@ -159,7 +151,6 @@ export class GameService {
 
   resume(command: ClientCommand): Promise<GameCommandAck> {
     return this.#execute(command, { requirePhase: true }, (room) => {
-      if (!room.audioReady) throw new RoundMachineError("AUDIO_NOT_READY");
       this.machine.resume(room);
     });
   }

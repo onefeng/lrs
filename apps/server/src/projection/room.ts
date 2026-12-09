@@ -1,4 +1,9 @@
-import type { JudgeRoomView, PlayerRoomView, PublicRoomView } from "@lrs/protocol";
+import type {
+  GameHistoryEntry,
+  JudgeRoomView,
+  PlayerRoomView,
+  PublicRoomView,
+} from "@lrs/protocol";
 import { visibleWolfTargetForWitch } from "@lrs/game-core";
 
 import type { PlayerRecord, RoomRecord } from "../room/repository.js";
@@ -26,13 +31,13 @@ export function projectForJudge(room: RoomRecord): JudgeRoomView {
     deadlineAt: room.round?.phaseDeadlineAt ?? null,
     serverNow: Date.now(),
     paused: room.round?.phase === "paused",
-    audioReady: room.audioReady,
     audioTaskPending: room.audio.currentTask !== null,
     audioError: room.audio.errorCode,
     config: { ...room.config },
     winner: room.round?.winner ?? null,
     currentSpeakerSeat: room.round?.speechQueue[0] ?? null,
     publicDeaths: [...(room.round?.publicDeaths ?? [])],
+    history: projectHistory(room),
     players: [...room.players.values()]
       .sort((left, right) => left.seat - right.seat)
       .map((player) => ({
@@ -80,6 +85,7 @@ export function projectForPlayer(room: RoomRecord, player: PlayerRecord): Player
     winner: round?.winner ?? null,
     currentSpeakerSeat: round?.speechQueue[0] ?? null,
     publicDeaths: [...(round?.publicDeaths ?? [])],
+    history: projectHistory(room),
     players: [...room.players.values()]
       .sort((left, right) => left.seat - right.seat)
       .map((candidate) => ({
@@ -88,6 +94,22 @@ export function projectForPlayer(room: RoomRecord, player: PlayerRecord): Player
         ...(revealRoles && candidate.role !== null ? { role: candidate.role } : {}),
       })),
   };
+}
+
+function projectHistory(room: RoomRecord): GameHistoryEntry[] {
+  return (room.round?.history ?? []).map((entry) =>
+    entry.type === "night"
+      ? { ...entry, deaths: [...entry.deaths] }
+      : {
+          ...entry,
+          ballots: entry.ballots.map((ballot) => ({ ...ballot })),
+          tally: entry.tally.map((item) => ({ ...item })),
+          result:
+            entry.result.kind === "tie"
+              ? { ...entry.result, seats: [...entry.result.seats] }
+              : { ...entry.result },
+        },
+  );
 }
 
 function actionSubmitted(room: RoomRecord, player: PlayerRecord): boolean {
