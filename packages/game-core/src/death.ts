@@ -32,8 +32,9 @@ export function canHunterShoot(player: GamePlayer): boolean {
 }
 
 export function canLeaveLastWords(input: {
-  cause: PendingDeath["cause"];
+  causes: readonly PendingDeath["cause"][];
   nightNumber: number;
 }): boolean {
-  return input.cause === "exile" || input.nightNumber === 1;
+  if (input.causes.includes("witch_poison")) return false;
+  return input.causes.includes("exile") || input.nightNumber === 1;
 }

@@ -115,6 +115,25 @@ describe("round machine", () => {
     expect(room.round?.phase).toBe("day_announcement_audio");
   });
 
+  it("skips first-night last words whenever poison is among the death causes", () => {
+    const room = createFullRoom();
+    const machine = new RoundMachine(
+      () => 1_000,
+      () => 0,
+    );
+    machine.start(room);
+    const victim = [...room.players.values()][0]!;
+    victim.alive = false;
+    victim.deathCauses = ["wolf_attack", "witch_poison"];
+    room.round!.phase = "day_announcement_audio";
+    room.round!.latestDeaths = [victim.seat];
+
+    machine.advanceAudio(room);
+
+    expect(room.round?.lastWordsQueue).toEqual([]);
+    expect(room.round?.phase).toBe("day_speech");
+  });
+
   it("freezes and restores a timed phase", () => {
     let now = 5_000;
     const room = createFullRoom();

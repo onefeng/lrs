@@ -101,10 +101,14 @@ describe("seer, death, and hunter rules", () => {
   });
 
   it("applies the documented last-words rules", () => {
-    expect(canLeaveLastWords({ cause: "wolf_attack", nightNumber: 1 })).toBe(true);
-    expect(canLeaveLastWords({ cause: "hunter_shot", nightNumber: 1 })).toBe(true);
-    expect(canLeaveLastWords({ cause: "wolf_attack", nightNumber: 2 })).toBe(false);
-    expect(canLeaveLastWords({ cause: "exile", nightNumber: 3 })).toBe(true);
+    expect(canLeaveLastWords({ causes: ["wolf_attack"], nightNumber: 1 })).toBe(true);
+    expect(canLeaveLastWords({ causes: ["hunter_shot"], nightNumber: 1 })).toBe(true);
+    expect(canLeaveLastWords({ causes: ["witch_poison"], nightNumber: 1 })).toBe(false);
+    expect(canLeaveLastWords({ causes: ["wolf_attack", "witch_poison"], nightNumber: 1 })).toBe(
+      false,
+    );
+    expect(canLeaveLastWords({ causes: ["wolf_attack"], nightNumber: 2 })).toBe(false);
+    expect(canLeaveLastWords({ causes: ["exile"], nightNumber: 3 })).toBe(true);
   });
 });
 

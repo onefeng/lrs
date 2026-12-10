@@ -400,9 +400,10 @@ export class RoundMachine {
     round.postDeathDestination = destination;
     round.lastWordsQueue = deaths.filter((seat) => {
       const player = this.#playerBySeat(room, seat);
-      return player.deathCauses.some((cause) =>
-        canLeaveLastWords({ cause, nightNumber: round.nightNumber }),
-      );
+      return canLeaveLastWords({
+        causes: player.deathCauses,
+        nightNumber: round.nightNumber,
+      });
     });
     round.hunterQueue = [
       ...deaths.filter((seat) =>
