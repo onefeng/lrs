@@ -306,6 +306,8 @@ type GamePhase =
   → 白天发言
 ```
 
+`game_start.m4a` 仅在每局第一夜加入夜晚开始任务；第二夜及以后复用 `night_begin_audio` 阶段时只播放 `night_begin.m4a`。
+
 ### 7.4 白天主流程
 
 ```text

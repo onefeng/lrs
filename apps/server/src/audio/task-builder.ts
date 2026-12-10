@@ -16,7 +16,7 @@ export function buildAudioTask(room: RoomRecord, sequence: number): AudioTask | 
       return task(
         round.phaseInstanceId,
         sequence,
-        ["game_start.m4a", "night_begin.m4a"],
+        round.nightNumber === 1 ? ["game_start.m4a", "night_begin.m4a"] : ["night_begin.m4a"],
         "phase_open",
         true,
       );

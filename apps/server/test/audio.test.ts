@@ -55,6 +55,13 @@ describe("audio manifest and task builder", () => {
     for (const player of room.players.values()) expect(serialized).not.toContain(player.id);
   });
 
+  it("does not announce game start again on later nights", () => {
+    const room = startedRoom();
+    room.round!.nightNumber = 2;
+
+    expect(buildAudioTask(room, 2)?.clips).toEqual([{ file: "night_begin.m4a" }]);
+  });
+
   it("composes public death announcements from number clips", () => {
     const room = startedRoom();
     room.round!.phase = "day_announcement_audio";
