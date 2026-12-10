@@ -14,6 +14,7 @@ describe("room projections", () => {
     const match = rooms.findPlayerByToken(joined.resumeToken);
     expect(match).not.toBeNull();
     if (match === null) return;
+    rooms.updatePlayerRemark("42", match.player.id, "小明");
 
     const anonymous = projectForAnonymous(room);
     const judge = projectForJudge(room);
@@ -24,7 +25,7 @@ describe("room projections", () => {
       status: "waiting",
       capacity: 6,
       occupied: 1,
-      version: 1,
+      version: 2,
     });
     expect(judge).toMatchObject({
       phase: null,
@@ -37,10 +38,11 @@ describe("room projections", () => {
       currentSpeakerSeat: null,
       publicDeaths: [],
       history: [],
-      players: [{ seat: 1, online: false, ready: false, alive: true }],
+      players: [{ seat: 1, remark: "小明", online: false, ready: false, alive: true }],
     });
     expect(player.self).toEqual({
       seat: 1,
+      remark: "小明",
       online: false,
       ready: false,
       role: null,
@@ -51,7 +53,7 @@ describe("room projections", () => {
       seerResult: null,
       witch: null,
     });
-    expect(player.players).toEqual([{ seat: 1, alive: true }]);
+    expect(player.players).toEqual([{ seat: 1, remark: "小明", alive: true }]);
     expect(player.history).toEqual([]);
 
     for (const view of [anonymous, judge, player]) {

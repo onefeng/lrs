@@ -21,6 +21,7 @@ const roomErrorMessages: Record<RoomRepositoryError["code"], string> = {
   ROOM_ALREADY_STARTED: "游戏已经开始，无法加入",
   ROOM_CLOSED: "房间已经关闭",
   PLAYER_NOT_FOUND: "该座位没有玩家",
+  REMARK_UPDATE_NOT_ALLOWED: "只能在游戏开始前修改备注",
   PLAYER_REMOVAL_NOT_ALLOWED: "游戏进行中，无法移出玩家",
 };
 

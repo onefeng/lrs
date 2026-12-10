@@ -2,6 +2,12 @@ import { z } from "zod";
 
 import { roomIdSchema, seatNumberSchema } from "./game.js";
 
+export const playerRemarkSchema = z
+  .string()
+  .trim()
+  .max(16)
+  .regex(/^[^\p{C}\r\n]*$/u);
+
 export const clientCommandSchema = z.object({
   commandId: z.string().uuid(),
   roomId: roomIdSchema,
@@ -13,6 +19,7 @@ export const clientCommandSchema = z.object({
 export type ClientCommand = z.infer<typeof clientCommandSchema>;
 
 export const playerActionPayloadSchema = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("remark"), remark: playerRemarkSchema }),
   z.object({ type: z.literal("wolf"), target: seatNumberSchema.nullable() }),
   z.object({
     type: z.literal("witch"),

@@ -11,11 +11,18 @@ test.describe("judge and isolated player clients", () => {
     await sharedSessionPlayer.getByLabel("两位数房间号").fill("42");
     await sharedSessionPlayer.getByRole("button", { name: "加入房间" }).click();
     await expect(sharedSessionPlayer.getByRole("heading", { name: "1 号玩家" })).toBeVisible();
+    await sharedSessionPlayer.getByLabel("玩家备注").fill("小明");
+    await sharedSessionPlayer.getByRole("button", { name: "保存备注" }).click();
+    await expect(
+      sharedSessionPlayer.getByRole("heading", { name: "1 号玩家 · 小明" }),
+    ).toBeVisible();
 
     const players = await joinPlayers(browser, "42", 5, 2);
 
     try {
       await expect(page.getByRole("heading", { name: "6 / 6" })).toBeVisible();
+      await expect(page.locator(".seat-card").filter({ hasText: "1 号" })).toContainText("小明");
+      await expect(players[0]!.page.locator(".public-board")).toContainText("1号 · 小明");
       for (const player of players) {
         await expect(player.page.getByText("等待开始")).toBeVisible();
         await expect(

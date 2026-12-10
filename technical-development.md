@@ -191,6 +191,7 @@ type ConnectionStatus = "online" | "offline";
 interface Player {
   id: PlayerId;
   seat: SeatNumber;
+  remark: string;
   resumeTokenHash: string;
   connectionStatus: ConnectionStatus;
   joinedAt: number;
@@ -201,7 +202,7 @@ interface Player {
 }
 ```
 
-玩家对外只使用座位号；随机 `PlayerId` 和恢复令牌不参与播报，也不暴露给其他玩家。
+玩家对外使用座位号和公开备注；随机 `PlayerId` 和恢复令牌不参与播报，也不暴露给其他玩家。备注由共享协议限制为去除首尾空格后的 0～16 个可见字符，仅允许本人在首局 `waiting` 阶段修改，服务端保存成功后广播新快照。
 
 ### 6.2 房间聚合
 
@@ -510,6 +511,7 @@ projectForAnonymous(roomState): PublicRoomView;
 
 - 房间号、人数配置和阶段名称。
 - 玩家座位号、在线状态、公开生死状态。
+- 玩家公开备注。
 - 当前阶段是否已完成必要提交的匿名状态。
 - 倒计时、暂停状态和语音状态。
 - 游戏结束后的全部身份。
@@ -527,6 +529,7 @@ projectForAnonymous(roomState): PublicRoomView;
 允许包含：
 
 - 自己的座位、身份、生死、已提交状态和可用操作。
+- 所有座位的公开备注，以及本人在首局开始前修改备注的能力。
 - 公开死亡信息、公共阶段和公共倒计时。
 - 当前阶段允许选择的目标列表。
 - 仅属于本人的查验结果、女巫药物状态等私密信息。

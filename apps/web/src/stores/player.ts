@@ -94,7 +94,12 @@ export const usePlayerStore = defineStore("player", () => {
 
   async function submit(payload: PlayerActionPayload): Promise<void> {
     const state = snapshot.value;
-    if (socket === null || !connected.value || state === null || state.phaseInstanceId === null) {
+    if (
+      socket === null ||
+      !connected.value ||
+      state === null ||
+      (state.phaseInstanceId === null && payload.type !== "remark")
+    ) {
       throw new Error("连接尚未就绪，请稍后重试");
     }
     submitting.value = true;
@@ -103,9 +108,9 @@ export const usePlayerStore = defineStore("player", () => {
       const command: ClientCommand = {
         commandId: createCommandId(),
         roomId: state.roomId,
-        phaseInstanceId: state.phaseInstanceId,
         expectedVersion: state.version,
         payload,
+        ...(state.phaseInstanceId === null ? {} : { phaseInstanceId: state.phaseInstanceId }),
       };
       const ack = await emitWithAck(socket, "player.action", command);
       if (!ack.ok) throw new Error(ack.error.message);

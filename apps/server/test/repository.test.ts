@@ -30,3 +30,31 @@ describe("RoomRepository.kickPlayer", () => {
     );
   });
 });
+
+describe("RoomRepository.updatePlayerRemark", () => {
+  it("updates only the owning player before the game starts", () => {
+    const rooms = new RoomRepository();
+    const room = rooms.create("42", {
+      gameModeId: "standard_5",
+      lastWordsMode: "standard",
+      wolvesActionSeconds: 60,
+      witchActionSeconds: 60,
+      seerActionSeconds: 60,
+      hunterActionSeconds: 30,
+      speechSeconds: 120,
+      voteSeconds: 30,
+    });
+    const joined = rooms.join("42");
+    const player = rooms.findPlayerByToken(joined.resumeToken)!.player;
+
+    rooms.updatePlayerRemark("42", player.id, "穿红衣服");
+    expect(player.remark).toBe("穿红衣服");
+
+    room.status = "playing";
+    expect(() => rooms.updatePlayerRemark("42", player.id, "临时改名")).toThrowError(
+      expect.objectContaining<Partial<RoomRepositoryError>>({
+        code: "REMARK_UPDATE_NOT_ALLOWED",
+      }),
+    );
+  });
+});

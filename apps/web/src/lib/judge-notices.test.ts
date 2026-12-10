@@ -24,6 +24,7 @@ describe("judge snapshot notices", () => {
 
     const readyPlayers = Array.from({ length: 5 }, (_, index) => ({
       seat: (index + 1) as 1 | 2 | 3 | 4 | 5,
+      remark: "",
       online: true,
       ready: true,
       alive: true,

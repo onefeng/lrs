@@ -2,6 +2,7 @@ import type { Camp, GameCapacity, GameConfig, Role, RoomId, SeatNumber } from ".
 
 export type PublicPlayerView = {
   seat: SeatNumber;
+  remark: string;
   alive: boolean;
   role?: Role;
 };
@@ -58,6 +59,7 @@ export type JudgeRoomView = PublicRoomView & {
 export type PlayerRoomView = PublicRoomView & {
   self: {
     seat: SeatNumber;
+    remark: string;
     online: boolean;
     ready: boolean;
     role: Role | null;

@@ -53,6 +53,7 @@ const errorMessages: Record<ErrorCode, string> = {
   ROOM_ALREADY_STARTED: "游戏已经开始",
   ROOM_CLOSED: "房间已经关闭",
   PLAYER_NOT_FOUND: "该座位没有玩家",
+  REMARK_UPDATE_NOT_ALLOWED: "只能在游戏开始前修改备注",
   PLAYER_REMOVAL_NOT_ALLOWED: "游戏进行中，无法移出玩家",
   GAME_NOT_STARTED: "游戏尚未开始",
   INVALID_PHASE: "当前阶段不接受此操作",
@@ -160,36 +161,45 @@ export class GameService {
     command: ClientCommand,
     action: PlayerActionPayload,
   ): Promise<GameCommandAck> {
-    return this.#execute(command, { requirePhase: true, allowVersionDrift: true }, (room) => {
-      switch (action.type) {
-        case "wolf":
-          this.machine.submitWolfAction(room, playerId, action.target);
-          break;
-        case "witch":
-          this.machine.submitWitchAction(room, playerId, action.action);
-          break;
-        case "seer":
-          this.machine.submitSeerAction(room, playerId, action.target);
-          break;
-        case "finish_speech":
-          this.machine.finishSpeech(room, playerId);
-          break;
-        case "vote":
-          this.machine.submitVote(room, playerId, action.target);
-          break;
-        case "hunter":
-          this.machine.submitHunterAction(room, playerId, action.target);
-          break;
-        case "ready":
-          this.machine.setReady(room, playerId, action.ready);
-          break;
-        case "leave":
-          if (room.status !== "round_ended") throw new RoundMachineError("INVALID_PHASE");
-          if (!room.players.has(playerId)) throw new RoundMachineError("FORBIDDEN_ACTION");
-          this.rooms.leaveAfterRound(room.roomId, playerId);
-          break;
-      }
-    });
+    return this.#execute(
+      command,
+      action.type === "remark"
+        ? { allowVersionDrift: true }
+        : { requirePhase: true, allowVersionDrift: true },
+      (room) => {
+        switch (action.type) {
+          case "remark":
+            this.rooms.updatePlayerRemark(room.roomId, playerId, action.remark);
+            break;
+          case "wolf":
+            this.machine.submitWolfAction(room, playerId, action.target);
+            break;
+          case "witch":
+            this.machine.submitWitchAction(room, playerId, action.action);
+            break;
+          case "seer":
+            this.machine.submitSeerAction(room, playerId, action.target);
+            break;
+          case "finish_speech":
+            this.machine.finishSpeech(room, playerId);
+            break;
+          case "vote":
+            this.machine.submitVote(room, playerId, action.target);
+            break;
+          case "hunter":
+            this.machine.submitHunterAction(room, playerId, action.target);
+            break;
+          case "ready":
+            this.machine.setReady(room, playerId, action.ready);
+            break;
+          case "leave":
+            if (room.status !== "round_ended") throw new RoundMachineError("INVALID_PHASE");
+            if (!room.players.has(playerId)) throw new RoundMachineError("FORBIDDEN_ACTION");
+            this.rooms.leaveAfterRound(room.roomId, playerId);
+            break;
+        }
+      },
+    );
   }
 
   dispose(): void {
@@ -226,7 +236,7 @@ export class GameService {
               ? {}
               : { allowVersionDrift: options.allowVersionDrift }),
           });
-        } else if (command.expectedVersion !== room.version) {
+        } else if (options.allowVersionDrift !== true && command.expectedVersion !== room.version) {
           throw new CommandGuardError("STALE_STATE");
         }
 

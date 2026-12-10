@@ -41,5 +41,18 @@ describe("protocol schemas", () => {
       target: null,
     });
     expect(playerActionPayloadSchema.parse({ type: "leave" })).toEqual({ type: "leave" });
+    expect(playerActionPayloadSchema.parse({ type: "remark", remark: "  小明  " })).toEqual({
+      type: "remark",
+      remark: "小明",
+    });
+    expect(() =>
+      playerActionPayloadSchema.parse({
+        type: "remark",
+        remark: "超过十六个字符的玩家备注不允许保存",
+      }),
+    ).toThrow();
+    expect(() =>
+      playerActionPayloadSchema.parse({ type: "remark", remark: "小明\n二号" }),
+    ).toThrow();
   });
 });

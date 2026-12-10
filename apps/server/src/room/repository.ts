@@ -16,6 +16,7 @@ import type { RoundState } from "../game/round-state.js";
 export type PlayerRecord = {
   id: string;
   seat: SeatNumber;
+  remark: string;
   resumeTokenHash: string;
   online: boolean;
   ready: boolean;
@@ -112,6 +113,7 @@ export class RoomRepository {
     const player: PlayerRecord = {
       id: randomUUID(),
       seat,
+      remark: "",
       resumeTokenHash: hashToken(resumeToken),
       online: false,
       ready: false,
@@ -142,6 +144,19 @@ export class RoomRepository {
     }
     player.online = online;
     room.version += 1;
+    return room;
+  }
+
+  updatePlayerRemark(roomId: RoomId, playerId: string, remark: string): RoomRecord {
+    const room = this.find(roomId);
+    if (room === null) throw new RoomRepositoryError("ROOM_NOT_FOUND");
+    if (room.status !== "waiting") throw new RoomRepositoryError("REMARK_UPDATE_NOT_ALLOWED");
+    const player = room.players.get(playerId);
+    if (player === undefined) throw new RoomRepositoryError("PLAYER_NOT_FOUND");
+    if (player.remark !== remark) {
+      player.remark = remark;
+      room.version += 1;
+    }
     return room;
   }
 
@@ -176,6 +191,7 @@ export class RoomRepositoryError extends Error {
       | "ROOM_ALREADY_STARTED"
       | "ROOM_CLOSED"
       | "PLAYER_NOT_FOUND"
+      | "REMARK_UPDATE_NOT_ALLOWED"
       | "PLAYER_REMOVAL_NOT_ALLOWED",
   ) {
     super(code);

@@ -187,6 +187,32 @@ describe("game service", () => {
     service.dispose();
   });
 
+  it("lets a player update a public remark only before the game starts", async () => {
+    const { rooms, room } = createRoom();
+    const service = deterministicService(rooms);
+    const player = [...room.players.values()][0]!;
+
+    const updated = await service.submitAction(
+      player.id,
+      command(room, { expectedVersion: 0, phaseInstanceId: undefined }),
+      { type: "remark", remark: "小明" },
+    );
+    expect(updated.ok).toBe(true);
+    expect(player.remark).toBe("小明");
+
+    await service.start(command(room));
+    const rejected = await service.submitAction(player.id, command(room), {
+      type: "remark",
+      remark: "临时改名",
+    });
+    expect(rejected).toMatchObject({
+      ok: false,
+      error: { code: "REMARK_UPDATE_NOT_ALLOWED" },
+    });
+    expect(player.remark).toBe("小明");
+    service.dispose();
+  });
+
   it("allows a player to leave and a new player to take the free seat after a round", async () => {
     const { rooms, room } = createRoom();
     const service = deterministicService(rooms);

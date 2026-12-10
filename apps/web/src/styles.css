@@ -451,6 +451,27 @@ select:focus-visible {
   padding: 24px;
 }
 
+.remark-card {
+  display: grid;
+  gap: 16px;
+}
+
+.remark-card h2 {
+  margin-bottom: 4px;
+}
+
+.remark-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px;
+}
+
+.player-remark {
+  overflow-wrap: anywhere;
+  color: #f2c271;
+  font-weight: 700;
+}
+
 .loading-card {
   margin: 15vh auto 0;
 }

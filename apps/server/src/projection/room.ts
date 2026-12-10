@@ -42,6 +42,7 @@ export function projectForJudge(room: RoomRecord): JudgeRoomView {
       .sort((left, right) => left.seat - right.seat)
       .map((player) => ({
         seat: player.seat,
+        remark: player.remark,
         online: player.online,
         ready: player.ready,
         alive: player.alive,
@@ -57,6 +58,7 @@ export function projectForPlayer(room: RoomRecord, player: PlayerRecord): Player
     ...projectBase(room),
     self: {
       seat: player.seat,
+      remark: player.remark,
       online: player.online,
       ready: player.ready,
       role: player.role,
@@ -90,6 +92,7 @@ export function projectForPlayer(room: RoomRecord, player: PlayerRecord): Player
       .sort((left, right) => left.seat - right.seat)
       .map((candidate) => ({
         seat: candidate.seat,
+        remark: candidate.remark,
         alive: candidate.alive,
         ...(revealRoles && candidate.role !== null ? { role: candidate.role } : {}),
       })),

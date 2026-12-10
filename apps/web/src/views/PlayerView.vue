@@ -15,6 +15,7 @@ const router = useRouter();
 const selectedTarget = ref<SeatNumber | null>(null);
 const targetChosen = ref(false);
 const witchChoice = ref<"antidote" | "none" | "poison" | null>(null);
+const remarkDraft = ref("");
 
 const state = computed(() => player.snapshot);
 const selfIsSpeaker = computed(() => state.value?.currentSpeakerSeat === state.value?.self.seat);
@@ -23,6 +24,14 @@ const isSpeechPhase = computed(() =>
 );
 const isVotePhase = computed(() =>
   ["vote_round_1", "vote_round_2"].includes(state.value?.phase ?? ""),
+);
+
+watch(
+  () => state.value?.self.remark,
+  (remark) => {
+    remarkDraft.value = remark ?? "";
+  },
+  { immediate: true },
 );
 
 watch(
@@ -49,6 +58,15 @@ onMounted(async () => {
 function chooseTarget(seat: SeatNumber | null): void {
   selectedTarget.value = seat;
   targetChosen.value = true;
+}
+
+function seatLabel(seat: SeatNumber): string {
+  const remark = state.value?.players.find((item) => item.seat === seat)?.remark;
+  return `${seat} 号${remark ? ` · ${remark}` : ""}`;
+}
+
+async function saveRemark(): Promise<void> {
+  await submit({ type: "remark", remark: remarkDraft.value });
 }
 
 async function submit(payload: PlayerActionPayload): Promise<boolean> {
@@ -91,7 +109,11 @@ async function leave(): Promise<void> {
       <header class="player-header card">
         <div>
           <p class="eyebrow">房间 {{ state.roomId }}</p>
-          <h1>{{ state.self.seat }} 号玩家</h1>
+          <h1>
+            {{ state.self.seat }} 号玩家<span v-if="state.self.remark">
+              · {{ state.self.remark }}</span
+            >
+          </h1>
         </div>
         <div class="player-status">
           <span class="connection-dot" :class="{ online: player.connected }">
@@ -103,6 +125,31 @@ async function leave(): Promise<void> {
 
       <p v-if="player.error" class="error-banner page-message">{{ player.error }}</p>
 
+      <section v-if="state.status === 'waiting'" class="card player-card remark-card">
+        <div>
+          <p class="eyebrow">玩家备注</p>
+          <h2>让大家一眼认出你</h2>
+          <p class="muted">最多 16 个字符，游戏开始后将锁定。</p>
+        </div>
+        <form class="remark-form" @submit.prevent="saveRemark">
+          <input
+            v-model="remarkDraft"
+            maxlength="16"
+            placeholder="例如：小明、穿红衣服"
+            aria-label="玩家备注"
+          />
+          <button
+            class="primary-button"
+            type="submit"
+            :disabled="
+              player.submitting || !player.connected || remarkDraft.trim() === state.self.remark
+            "
+          >
+            {{ player.submitting ? "保存中…" : "保存备注" }}
+          </button>
+        </form>
+      </section>
+
       <IdentityCard
         v-if="state.self.role && state.status !== 'round_ended'"
         :role="state.self.role"
@@ -112,7 +159,7 @@ async function leave(): Promise<void> {
         <p class="eyebrow">当前流程</p>
         <h2>{{ phaseLabel(state.phase) }}</h2>
         <p v-if="state.currentSpeakerSeat" class="muted">
-          当前由 {{ state.currentSpeakerSeat }} 号玩家发言
+          当前由 {{ seatLabel(state.currentSpeakerSeat) }}玩家发言
         </p>
         <p v-if="!state.self.alive && state.status === 'playing'" class="death-notice">
           你已出局，请继续关注公共流程
@@ -135,7 +182,7 @@ async function leave(): Promise<void> {
             :disabled="state.self.actionSubmitted || player.submitting"
             @click="chooseTarget(seat)"
           >
-            {{ seat }} 号
+            {{ seatLabel(seat) }}
           </button>
           <button
             class="target-button special"
@@ -166,7 +213,7 @@ async function leave(): Promise<void> {
         <p class="eyebrow">女巫行动</p>
         <h2>今晚是否使用药物？</h2>
         <p v-if="state.self.witch?.wolfTarget" class="intel-banner">
-          今晚狼人目标：{{ state.self.witch.wolfTarget }} 号
+          今晚狼人目标：{{ seatLabel(state.self.witch.wolfTarget) }}
         </p>
         <p v-if="witchChoice !== null" class="submission-feedback">
           {{ player.submitting ? "正在提交女巫行动…" : "女巫行动已提交，请等待流程继续" }}
@@ -222,7 +269,7 @@ async function leave(): Promise<void> {
               :disabled="state.self.actionSubmitted || player.submitting"
               @click="chooseTarget(seat)"
             >
-              {{ seat }} 号
+              {{ seatLabel(seat) }}
             </button>
           </div>
         </template>
@@ -272,7 +319,7 @@ async function leave(): Promise<void> {
             :disabled="state.self.actionSubmitted || player.submitting"
             @click="chooseTarget(seat)"
           >
-            {{ seat }} 号
+            {{ seatLabel(seat) }}
           </button>
         </div>
         <button
@@ -294,13 +341,15 @@ async function leave(): Promise<void> {
         class="card player-card result-card"
       >
         <p class="eyebrow">查验结果</p>
-        <h2>{{ state.self.selectedTarget }} 号是{{ campLabels[state.self.seerResult] }}</h2>
+        <h2>
+          {{ seatLabel(state.self.selectedTarget!) }}是{{ campLabels[state.self.seerResult] }}
+        </h2>
       </section>
 
       <section v-if="isSpeechPhase" class="card player-card action-card">
         <p class="eyebrow">发言阶段</p>
         <h2 v-if="selfIsSpeaker">现在轮到你发言</h2>
-        <h2 v-else>请听 {{ state.currentSpeakerSeat }} 号玩家发言</h2>
+        <h2 v-else>请听 {{ seatLabel(state.currentSpeakerSeat!) }}玩家发言</h2>
         <button
           v-if="selfIsSpeaker"
           class="primary-button full-button"
@@ -325,7 +374,7 @@ async function leave(): Promise<void> {
             :disabled="state.self.actionSubmitted || player.submitting"
             @click="chooseTarget(seat)"
           >
-            {{ seat }} 号
+            {{ seatLabel(seat) }}
           </button>
           <button
             class="target-button special"
@@ -363,7 +412,7 @@ async function leave(): Promise<void> {
             :disabled="player.submitting"
             @click="chooseTarget(seat)"
           >
-            {{ seat }} 号
+            {{ seatLabel(seat) }}
           </button>
           <button
             class="target-button special"
@@ -391,6 +440,7 @@ async function leave(): Promise<void> {
         <div class="reveal-grid">
           <div v-for="item in state.players" :key="item.seat" class="reveal-card">
             <strong>{{ item.seat }} 号</strong>
+            <span v-if="item.remark" class="player-remark">{{ item.remark }}</span>
             <span>{{ item.role ? roleLabels[item.role] : "等待新玩家" }}</span>
           </div>
         </div>
@@ -422,7 +472,8 @@ async function leave(): Promise<void> {
             :key="item.seat"
             class="mini-seat"
             :class="{ dead: !item.alive }"
-            >{{ item.seat }}号 · {{ item.alive ? "存活" : "出局" }}</span
+            >{{ item.seat }}号<span v-if="item.remark"> · {{ item.remark }}</span> ·
+            {{ item.alive ? "存活" : "出局" }}</span
           >
         </div>
       </section>

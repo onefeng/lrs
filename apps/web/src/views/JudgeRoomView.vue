@@ -314,6 +314,12 @@ async function logout(): Promise<void> {
               <strong>{{ seat }} 号</strong>
               <template v-if="judge.snapshot.players.find((player) => player.seat === seat)">
                 <span
+                  v-if="judge.snapshot.players.find((player) => player.seat === seat)?.remark"
+                  class="player-remark"
+                >
+                  {{ judge.snapshot.players.find((player) => player.seat === seat)?.remark }}
+                </span>
+                <span
                   :class="
                     judge.snapshot.players.find((player) => player.seat === seat)?.online
                       ? 'status-online'
