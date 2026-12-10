@@ -9,7 +9,7 @@ export const GAME_MODE_DEFINITIONS = {
   standard_5: {
     label: "5 人标准局",
     capacity: 5,
-    roles: ["wolf", "wolf", "seer", "witch", "villager"],
+    roles: ["wolf", "seer", "witch", "villager", "villager"],
   },
   standard_6: {
     label: "6 人标准局",

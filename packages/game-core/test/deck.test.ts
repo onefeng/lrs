@@ -20,11 +20,11 @@ function roleCounts(roles: Iterable<Role>): Record<Role, number> {
 describe("role deck", () => {
   it("builds the five-player deck without a hunter", () => {
     expect(roleCounts(createDeck("standard_5"))).toEqual({
-      wolf: 2,
+      wolf: 1,
       seer: 1,
       witch: 1,
       hunter: 0,
-      villager: 1,
+      villager: 2,
     });
   });
 
