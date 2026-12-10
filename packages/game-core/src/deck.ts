@@ -1,15 +1,10 @@
-import type { Role, SeatNumber } from "@lrs/protocol";
+import type { GameModeId, Role, SeatNumber } from "@lrs/protocol";
+import { GAME_MODE_DEFINITIONS } from "@lrs/protocol/game-catalog";
 
 export type RandomIndex = (maxExclusive: number) => number;
 
-const DECKS: Readonly<Record<5 | 6 | 7, readonly Role[]>> = {
-  5: ["wolf", "wolf", "seer", "witch", "villager"],
-  6: ["wolf", "wolf", "seer", "witch", "hunter", "villager"],
-  7: ["wolf", "wolf", "seer", "witch", "hunter", "villager", "villager"],
-};
-
-export function createDeck(capacity: 5 | 6 | 7): Role[] {
-  return [...DECKS[capacity]];
+export function createDeck(gameModeId: GameModeId): Role[] {
+  return [...GAME_MODE_DEFINITIONS[gameModeId].roles];
 }
 
 export function shuffleDeck(deck: readonly Role[], randomIndex: RandomIndex): Role[] {
@@ -29,10 +24,12 @@ export function shuffleDeck(deck: readonly Role[], randomIndex: RandomIndex): Ro
 
 export function dealRoles(
   seats: readonly SeatNumber[],
+  gameModeId: GameModeId,
   randomIndex: RandomIndex,
 ): ReadonlyMap<SeatNumber, Role> {
-  if (seats.length !== 5 && seats.length !== 6 && seats.length !== 7) {
-    throw new RangeError("A game requires exactly 5, 6, or 7 seats");
+  const definition = GAME_MODE_DEFINITIONS[gameModeId];
+  if (seats.length !== definition.capacity) {
+    throw new RangeError(`${gameModeId} requires exactly ${definition.capacity} seats`);
   }
 
   const uniqueSeats = new Set(seats);
@@ -40,6 +37,6 @@ export function dealRoles(
     throw new Error("Seat numbers must be unique");
   }
 
-  const roles = shuffleDeck(createDeck(seats.length), randomIndex);
+  const roles = shuffleDeck(createDeck(gameModeId), randomIndex);
   return new Map(seats.map((seat, index) => [seat, roles[index]!]));
 }

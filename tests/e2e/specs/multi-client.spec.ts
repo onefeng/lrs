@@ -5,7 +5,7 @@ import { closePlayers, createRoom, joinPlayers, loginJudge } from "../helpers/cl
 test.describe("judge and isolated player clients", () => {
   test("supports a player tab that shares the judge browser session", async ({ browser, page }) => {
     await loginJudge(page);
-    await createRoom(page, "42", 6);
+    await createRoom(page, "42", "standard_6");
     const sharedSessionPlayer = await page.context().newPage();
     await sharedSessionPlayer.goto("/join");
     await sharedSessionPlayer.getByLabel("两位数房间号").fill("42");

@@ -42,7 +42,7 @@ export async function registerRoomRoutes(
         data: {
           roomId: room.roomId,
           status: room.status,
-          capacity: room.config.capacity,
+          capacity: room.capacity,
           version: room.version,
         },
       });

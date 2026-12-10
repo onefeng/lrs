@@ -9,7 +9,7 @@ import { RoomRepository } from "../src/room/repository.js";
 describe("room projections", () => {
   it("only exposes information allowed for each principal", () => {
     const rooms = new RoomRepository();
-    const room = rooms.create("42", gameConfigSchema.parse({ capacity: 6 }));
+    const room = rooms.create("42", gameConfigSchema.parse({ gameModeId: "standard_6" }));
     const joined = rooms.join("42");
     const match = rooms.findPlayerByToken(joined.resumeToken);
     expect(match).not.toBeNull();
@@ -32,7 +32,7 @@ describe("room projections", () => {
       paused: false,
       audioTaskPending: false,
       audioError: null,
-      config: gameConfigSchema.parse({ capacity: 6 }),
+      config: gameConfigSchema.parse({ gameModeId: "standard_6" }),
       winner: null,
       currentSpeakerSeat: null,
       publicDeaths: [],
@@ -62,7 +62,7 @@ describe("room projections", () => {
 
   it("projects private role actions only to the owning player", () => {
     const rooms = new RoomRepository();
-    const room = rooms.create("42", gameConfigSchema.parse({ capacity: 6 }));
+    const room = rooms.create("42", gameConfigSchema.parse({ gameModeId: "standard_6" }));
     for (let index = 0; index < 6; index += 1) rooms.join("42");
     const machine = new RoundMachine(
       () => 1_000,

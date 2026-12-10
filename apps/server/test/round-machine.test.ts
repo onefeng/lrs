@@ -9,7 +9,7 @@ import type { PlayerRecord, RoomRecord } from "../src/room/repository.js";
 
 function createFullRoom() {
   const rooms = new RoomRepository();
-  const room = rooms.create("42", gameConfigSchema.parse({ capacity: 6 }));
+  const room = rooms.create("42", gameConfigSchema.parse({ gameModeId: "standard_6" }));
   for (let index = 0; index < 6; index += 1) rooms.join("42");
   return room;
 }
@@ -54,7 +54,7 @@ function finishSpeechPhase(machine: RoundMachine, room: RoomRecord, phase: strin
 describe("round machine", () => {
   it("requires only a full room before starting", () => {
     const rooms = new RoomRepository();
-    const room = rooms.create("42", gameConfigSchema.parse({ capacity: 6 }));
+    const room = rooms.create("42", gameConfigSchema.parse({ gameModeId: "standard_6" }));
     const machine = new RoundMachine(
       () => 1_000,
       () => 0,
@@ -138,7 +138,7 @@ describe("round machine", () => {
     const rooms = new RoomRepository();
     const room = rooms.create(
       "42",
-      gameConfigSchema.parse({ capacity: 6, lastWordsMode: "greedy" }),
+      gameConfigSchema.parse({ gameModeId: "standard_6", lastWordsMode: "greedy" }),
     );
     for (let index = 0; index < 6; index += 1) rooms.join("42");
     const machine = new RoundMachine(

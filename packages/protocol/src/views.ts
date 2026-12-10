@@ -1,4 +1,4 @@
-import type { Camp, GameConfig, Role, RoomId, SeatNumber } from "./game.js";
+import type { Camp, GameCapacity, GameConfig, Role, RoomId, SeatNumber } from "./game.js";
 
 export type PublicPlayerView = {
   seat: SeatNumber;
@@ -14,7 +14,7 @@ export type JudgePlayerView = PublicPlayerView & {
 export type PublicRoomView = {
   roomId: RoomId;
   status: "waiting" | "playing" | "round_ended" | "closed";
-  capacity: 5 | 6 | 7;
+  capacity: GameCapacity;
   occupied: number;
   version: number;
 };

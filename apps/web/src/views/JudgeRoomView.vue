@@ -2,7 +2,8 @@
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 
-import type { GameConfig, RoomId, SeatNumber } from "@lrs/protocol";
+import type { GameConfig, GameModeId, RoomId, SeatNumber } from "@lrs/protocol";
+import { GAME_MODE_DEFINITIONS } from "@lrs/protocol/game-catalog";
 
 import CountdownTimer from "../components/CountdownTimer.vue";
 import { campLabels, phaseLabel, roleLabels } from "../lib/game";
@@ -11,7 +12,8 @@ import { useJudgeStore } from "../stores/judge";
 const judge = useJudgeStore();
 const router = useRouter();
 const roomId = ref("42");
-const capacity = ref<5 | 6 | 7>(5);
+const gameModeId = ref<GameModeId>("standard_5");
+const gameModeIds = Object.keys(GAME_MODE_DEFINITIONS) as GameModeId[];
 const config = reactive({
   lastWordsMode: "standard" as GameConfig["lastWordsMode"],
   wolvesActionSeconds: 60,
@@ -26,7 +28,7 @@ const pageVisible = ref(document.visibilityState === "visible");
 const wakeLockActive = ref(false);
 let wakeLock: { release: () => Promise<void> } | null = null;
 
-const activeConfig = computed<GameConfig>(() => ({ capacity: capacity.value, ...config }));
+const activeConfig = computed<GameConfig>(() => ({ gameModeId: gameModeId.value, ...config }));
 const canStart = computed(() => {
   const room = judge.snapshot;
   if (room === null || !judge.roomFull) return false;
@@ -38,7 +40,7 @@ watch(
   (room) => {
     if (room === null) return;
     roomId.value = room.roomId;
-    capacity.value = room.capacity;
+    gameModeId.value = room.config.gameModeId;
     config.lastWordsMode = room.config.lastWordsMode;
     config.wolvesActionSeconds = room.config.wolvesActionSeconds;
     config.witchActionSeconds = room.config.witchActionSeconds;
@@ -184,11 +186,11 @@ async function logout(): Promise<void> {
           <input v-model="roomId" inputmode="numeric" maxlength="2" />
         </label>
         <label class="field">
-          <span>玩家人数</span>
-          <select v-model.number="capacity">
-            <option :value="5">5 人</option>
-            <option :value="6">6 人</option>
-            <option :value="7">7 人</option>
+          <span>游戏模式</span>
+          <select v-model="gameModeId">
+            <option v-for="id in gameModeIds" :key="id" :value="id">
+              {{ GAME_MODE_DEFINITIONS[id].label }}
+            </option>
           </select>
         </label>
         <label class="field">
@@ -366,11 +368,11 @@ async function logout(): Promise<void> {
                 <input v-model="roomId" inputmode="numeric" maxlength="2" />
               </label>
               <label class="field compact-field">
-                <span>人数</span>
-                <select v-model.number="capacity">
-                  <option :value="5">5 人</option>
-                  <option :value="6">6 人</option>
-                  <option :value="7">7 人</option>
+                <span>游戏模式</span>
+                <select v-model="gameModeId">
+                  <option v-for="id in gameModeIds" :key="id" :value="id">
+                    {{ GAME_MODE_DEFINITIONS[id].label }}
+                  </option>
                 </select>
               </label>
               <label class="field compact-field">

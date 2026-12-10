@@ -12,7 +12,7 @@ function projectBase(room: RoomRecord): PublicRoomView {
   return {
     roomId: room.roomId,
     status: room.status,
-    capacity: room.config.capacity,
+    capacity: room.capacity,
     occupied: room.players.size,
     version: room.version,
   };

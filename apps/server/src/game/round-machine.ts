@@ -32,7 +32,7 @@ export class RoundMachine {
     if (room.status !== "waiting" && room.status !== "round_ended") {
       throw new RoundMachineError("GAME_ALREADY_STARTED");
     }
-    if (room.players.size !== room.config.capacity) throw new RoundMachineError("ROOM_NOT_FULL");
+    if (room.players.size !== room.capacity) throw new RoundMachineError("ROOM_NOT_FULL");
     if (
       room.status === "round_ended" &&
       [...room.players.values()].some((player) => !player.ready)
@@ -43,6 +43,7 @@ export class RoundMachine {
     const players = [...room.players.values()].sort((left, right) => left.seat - right.seat);
     const roles = dealRoles(
       players.map((player) => player.seat),
+      room.config.gameModeId,
       this.randomIndex,
     );
     for (const player of players) {

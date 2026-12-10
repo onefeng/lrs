@@ -13,9 +13,13 @@ export async function loginJudge(page: Page): Promise<void> {
   await expect(page.getByRole("heading", { name: "房间控制台" })).toBeVisible();
 }
 
-export async function createRoom(page: Page, roomId: string, capacity: 6 | 7): Promise<void> {
+export async function createRoom(
+  page: Page,
+  roomId: string,
+  gameModeId: "standard_6" | "standard_7",
+): Promise<void> {
   await page.getByLabel("房间号").fill(roomId);
-  await page.getByLabel("玩家人数").selectOption(String(capacity));
+  await page.getByLabel("游戏模式").selectOption(gameModeId);
   await page.getByRole("button", { name: "创建房间" }).click();
   await expect(page.getByText(`房间 ${roomId}`)).toBeVisible();
 }

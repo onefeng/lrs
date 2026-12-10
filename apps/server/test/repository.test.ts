@@ -6,7 +6,8 @@ describe("RoomRepository.kickPlayer", () => {
   it("removes a player only before a round or after it ends", () => {
     const rooms = new RoomRepository();
     const room = rooms.create("42", {
-      capacity: 5,
+      gameModeId: "standard_5",
+      lastWordsMode: "standard",
       wolvesActionSeconds: 60,
       witchActionSeconds: 60,
       seerActionSeconds: 60,

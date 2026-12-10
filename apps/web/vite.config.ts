@@ -6,12 +6,21 @@ import { defineConfig } from "vite";
 export default defineConfig({
   plugins: [vue()],
   resolve: {
-    alias: {
-      "@": fileURLToPath(new URL("./src", import.meta.url)),
-      "@lrs/protocol": fileURLToPath(
-        new URL("../../packages/protocol/src/index.ts", import.meta.url),
-      ),
-    },
+    alias: [
+      {
+        find: /^@lrs\/protocol\/game-catalog$/,
+        replacement: fileURLToPath(
+          new URL("../../packages/protocol/src/game-catalog.ts", import.meta.url),
+        ),
+      },
+      {
+        find: /^@lrs\/protocol$/,
+        replacement: fileURLToPath(
+          new URL("../../packages/protocol/src/index.ts", import.meta.url),
+        ),
+      },
+      { find: "@", replacement: fileURLToPath(new URL("./src", import.meta.url)) },
+    ],
   },
   server: {
     host: "0.0.0.0",

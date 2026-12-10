@@ -19,7 +19,7 @@ function roleCounts(roles: Iterable<Role>): Record<Role, number> {
 
 describe("role deck", () => {
   it("builds the five-player deck without a hunter", () => {
-    expect(roleCounts(createDeck(5))).toEqual({
+    expect(roleCounts(createDeck("standard_5"))).toEqual({
       wolf: 2,
       seer: 1,
       witch: 1,
@@ -29,7 +29,7 @@ describe("role deck", () => {
   });
 
   it("builds the documented six-player deck", () => {
-    expect(roleCounts(createDeck(6))).toEqual({
+    expect(roleCounts(createDeck("standard_6"))).toEqual({
       wolf: 2,
       seer: 1,
       witch: 1,
@@ -39,7 +39,7 @@ describe("role deck", () => {
   });
 
   it("builds the documented seven-player deck", () => {
-    expect(roleCounts(createDeck(7))).toEqual({
+    expect(roleCounts(createDeck("standard_7"))).toEqual({
       wolf: 2,
       seer: 1,
       witch: 1,
@@ -50,14 +50,23 @@ describe("role deck", () => {
 
   it("deals one role to every unique seat", () => {
     const seats: SeatNumber[] = [1, 2, 3, 4, 5];
-    const roles = dealRoles(seats, () => 0);
+    const roles = dealRoles(seats, "standard_5", () => 0);
 
     expect(roles.size).toBe(5);
     expect([...roles.keys()]).toEqual(seats);
-    expect(roleCounts(roles.values())).toEqual(roleCounts(createDeck(5)));
+    expect(roleCounts(roles.values())).toEqual(roleCounts(createDeck("standard_5")));
+  });
+
+  it("rejects seats that do not match the selected game mode", () => {
+    const seats: SeatNumber[] = [1, 2, 3, 4, 5];
+    expect(() => dealRoles(seats, "standard_6", () => 0)).toThrow(
+      "standard_6 requires exactly 6 seats",
+    );
   });
 
   it("rejects an invalid random index", () => {
-    expect(() => shuffleDeck(createDeck(6), (maxExclusive) => maxExclusive)).toThrow(RangeError);
+    expect(() => shuffleDeck(createDeck("standard_6"), (maxExclusive) => maxExclusive)).toThrow(
+      RangeError,
+    );
   });
 });

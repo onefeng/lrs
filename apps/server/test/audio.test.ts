@@ -12,7 +12,7 @@ import { RoomRepository } from "../src/room/repository.js";
 
 function startedRoom() {
   const rooms = new RoomRepository();
-  const room = rooms.create("42", gameConfigSchema.parse({ capacity: 6 }));
+  const room = rooms.create("42", gameConfigSchema.parse({ gameModeId: "standard_6" }));
   for (let index = 0; index < 6; index += 1) rooms.join("42");
   new RoundMachine(
     () => 1_000,

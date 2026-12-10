@@ -14,6 +14,7 @@
     "skipLibCheck": true,
     "paths": {
       "@lrs/protocol": ["./packages/protocol/src/index.ts"],
+      "@lrs/protocol/game-catalog": ["./packages/protocol/src/game-catalog.ts"],
       "@lrs/game-core": ["./packages/game-core/src/index.ts"]
     }
   }

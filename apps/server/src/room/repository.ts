@@ -1,6 +1,14 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 
-import type { AudioTask, GameConfig, Role, RoomId, SeatNumber } from "@lrs/protocol";
+import {
+  type AudioTask,
+  type GameCapacity,
+  type GameConfig,
+  type Role,
+  type RoomId,
+  type SeatNumber,
+} from "@lrs/protocol";
+import { GAME_MODE_DEFINITIONS } from "@lrs/protocol/game-catalog";
 import type { DeathCause } from "@lrs/game-core";
 
 import type { RoundState } from "../game/round-state.js";
@@ -19,6 +27,7 @@ export type PlayerRecord = {
 export type RoomRecord = {
   roomId: RoomId;
   status: "waiting" | "playing" | "round_ended" | "closed";
+  capacity: GameCapacity;
   config: GameConfig;
   version: number;
   players: Map<string, PlayerRecord>;
@@ -49,6 +58,7 @@ export class RoomRepository {
     const room: RoomRecord = {
       roomId,
       status: "waiting",
+      capacity: GAME_MODE_DEFINITIONS[config.gameModeId].capacity,
       config,
       version: 0,
       players: new Map(),
@@ -90,10 +100,10 @@ export class RoomRepository {
     if (room.status !== "waiting" && room.status !== "round_ended") {
       throw new RoomRepositoryError("ROOM_ALREADY_STARTED");
     }
-    if (room.players.size >= room.config.capacity) throw new RoomRepositoryError("ROOM_FULL");
+    if (room.players.size >= room.capacity) throw new RoomRepositoryError("ROOM_FULL");
 
     const usedSeats = new Set([...room.players.values()].map((player) => player.seat));
-    const seat = Array.from({ length: room.config.capacity }, (_, index) => index + 1).find(
+    const seat = Array.from({ length: room.capacity }, (_, index) => index + 1).find(
       (candidate) => !usedSeats.has(candidate as SeatNumber),
     ) as SeatNumber | undefined;
     if (seat === undefined) throw new RoomRepositoryError("ROOM_FULL");

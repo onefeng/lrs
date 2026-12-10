@@ -1,5 +1,10 @@
 import { z } from "zod";
 
+import { GAME_MODE_IDS, ROLE_IDS } from "./game-catalog.js";
+
+export { GAME_MODE_DEFINITIONS } from "./game-catalog.js";
+export type { GameCapacity, GameModeId, Role } from "./game-catalog.js";
+
 export const roomIdSchema = z.string().regex(/^[1-9][0-9]$/);
 export type RoomId = z.infer<typeof roomIdSchema>;
 
@@ -14,8 +19,9 @@ export const seatNumberSchema = z.union([
 ]);
 export type SeatNumber = z.infer<typeof seatNumberSchema>;
 
-export const roleSchema = z.enum(["wolf", "seer", "witch", "hunter", "villager"]);
-export type Role = z.infer<typeof roleSchema>;
+export const roleSchema = z.enum(ROLE_IDS);
+
+export const gameModeIdSchema = z.enum(GAME_MODE_IDS);
 
 export const campSchema = z.enum(["wolves", "good"]);
 export type Camp = z.infer<typeof campSchema>;
@@ -54,7 +60,7 @@ export const lastWordsModeSchema = z.enum(["standard", "greedy"]);
 export type LastWordsMode = z.infer<typeof lastWordsModeSchema>;
 
 export const gameConfigSchema = z.object({
-  capacity: z.union([z.literal(5), z.literal(6), z.literal(7)]),
+  gameModeId: gameModeIdSchema,
   lastWordsMode: lastWordsModeSchema.default("standard"),
   wolvesActionSeconds: z.number().int().positive().default(60),
   witchActionSeconds: z.number().int().positive().default(60),

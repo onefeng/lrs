@@ -209,7 +209,7 @@ interface Player {
 interface RoomState {
   roomId: RoomId;
   status: "waiting" | "playing" | "round_ended" | "closed";
-  capacity: 6 | 7;
+  capacity: 5 | 6 | 7;
   config: GameConfig;
   players: Map<PlayerId, Player>;
   seatIndex: Map<SeatNumber, PlayerId>;
@@ -217,6 +217,8 @@ interface RoomState {
   createdAt: number;
 }
 ```
+
+`GameConfig` 保存稳定的 `gameModeId`，不接受独立人数配置。服务端从共享的模式目录解析 `capacity` 并保存为房间派生字段；模式目录同时提供显示名称和固定牌组，保证相同人数可以安全扩展多个特殊局。
 
 服务端 MVP 同时最多保存一个未关闭房间。房间号仍需要执行唯一性校验，避免未来扩展多房间时改变接口语义。
 
@@ -653,9 +655,10 @@ Map<CommandId, CommandResult>
 
 ## 15. 核心规则实现
 
-### 15.1 发牌
+### 15.1 游戏模式与发牌
 
-- 由 `game-core` 根据 6 人或 7 人配置生成固定牌组。
+- 协议层维护稳定模式 ID 及其显示名称、人数和牌组定义，当前为 `standard_5`、`standard_6`、`standard_7`。
+- `game-core` 必须按 `gameModeId` 获取固定牌组，并校验实际座位数等于该模式人数；禁止根据座位数反推模式。
 - 使用 Node.js 加密安全随机源进行 Fisher–Yates 洗牌。
 - 发牌后执行牌组数量断言。
 - 身份分配只保存在服务端完整状态中。
@@ -801,7 +804,7 @@ function determineWinner(players: Player[]): Camp | null {
 
 重点覆盖纯规则函数：
 
-- 6 人和 7 人牌组数量。
+- 5/6/7 人标准局的模式人数、牌组数量，以及模式与实际座位数不匹配时的拒绝路径。
 - 洗牌后每人恰好一个身份。
 - 狼人多数票、平票、空刀和超时。
 - 女巫第一夜自救、后续不能自救、药物消耗和同夜单药。

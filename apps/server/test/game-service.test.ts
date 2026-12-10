@@ -13,7 +13,7 @@ function createRoom(options: { full?: boolean } = {}): {
   room: RoomRecord;
 } {
   const rooms = new RoomRepository();
-  const room = rooms.create("42", gameConfigSchema.parse({ capacity: 6 }));
+  const room = rooms.create("42", gameConfigSchema.parse({ gameModeId: "standard_6" }));
   if (options.full !== false) {
     for (let index = 0; index < 6; index += 1) rooms.join("42");
   }

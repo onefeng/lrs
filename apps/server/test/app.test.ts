@@ -96,7 +96,7 @@ describe("server application", () => {
     const unauthorized = await app.inject({
       method: "POST",
       url: "/api/v1/rooms",
-      payload: { roomId: "42", config: { capacity: 6 } },
+      payload: { roomId: "42", config: { gameModeId: "standard_6" } },
     });
     expect(unauthorized.statusCode).toBe(401);
 
@@ -113,7 +113,7 @@ describe("server application", () => {
       method: "POST",
       url: "/api/v1/rooms",
       cookies: { lrs_admin_session: cookie?.value ?? "" },
-      payload: { roomId: "42", config: { capacity: 6 } },
+      payload: { roomId: "42", config: { gameModeId: "standard_6" } },
     });
     expect(created.statusCode).toBe(201);
     expect(created.json()).toMatchObject({
@@ -135,7 +135,7 @@ describe("server application", () => {
       method: "POST",
       url: "/api/v1/rooms",
       cookies: { lrs_admin_session: cookie?.value ?? "" },
-      payload: { roomId: "42", config: { capacity: 6 } },
+      payload: { roomId: "42", config: { gameModeId: "standard_6" } },
     });
 
     const first = await app.inject({ method: "POST", url: "/api/v1/rooms/42/join" });
@@ -172,7 +172,7 @@ describe("server application", () => {
       method: "POST",
       url: "/api/v1/rooms",
       cookies: adminCookies,
-      payload: { roomId: "42", config: { capacity: 6 } },
+      payload: { roomId: "42", config: { gameModeId: "standard_6" } },
     });
     const joined = await app.inject({ method: "POST", url: "/api/v1/rooms/42/join" });
     const resumeToken = joined.json().data.resumeToken as string;
@@ -224,7 +224,7 @@ describe("server application", () => {
       method: "POST",
       url: "/api/v1/rooms",
       cookies: adminCookies,
-      payload: { roomId: "42", config: { capacity: 6 } },
+      payload: { roomId: "42", config: { gameModeId: "standard_6" } },
     });
     const joined = await app.inject({ method: "POST", url: "/api/v1/rooms/42/join" });
     const resumeToken = joined.json().data.resumeToken as string;

@@ -13,8 +13,8 @@ describe("protocol schemas", () => {
   });
 
   it("applies the documented timer defaults", () => {
-    expect(gameConfigSchema.parse({ capacity: 5 })).toEqual({
-      capacity: 5,
+    expect(gameConfigSchema.parse({ gameModeId: "standard_5" })).toEqual({
+      gameModeId: "standard_5",
       lastWordsMode: "standard",
       wolvesActionSeconds: 60,
       witchActionSeconds: 60,
@@ -23,9 +23,9 @@ describe("protocol schemas", () => {
       speechSeconds: 120,
       voteSeconds: 30,
     });
-    expect(gameConfigSchema.parse({ capacity: 5, lastWordsMode: "greedy" }).lastWordsMode).toBe(
-      "greedy",
-    );
+    expect(
+      gameConfigSchema.parse({ gameModeId: "standard_5", lastWordsMode: "greedy" }).lastWordsMode,
+    ).toBe("greedy");
   });
 
   it("validates realtime command payloads", () => {
