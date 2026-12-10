@@ -46,8 +46,9 @@ function completeNight(machine: RoundMachine, room: RoomRecord, target: PlayerRe
 }
 
 function finishSpeechPhase(machine: RoundMachine, room: RoomRecord, phase: string): void {
-  while (room.round?.phase === phase) {
-    machine.finishSpeech(room, playerAt(room, room.round.speechQueue[0]!).id);
+  while (room.round?.phase === phase || room.round?.phase === "speech_end_audio") {
+    if (room.round.phase === "speech_end_audio") machine.advanceAudio(room);
+    else machine.finishSpeech(room, playerAt(room, room.round.speechQueue[0]!).id);
   }
 }
 
@@ -218,6 +219,9 @@ describe("round machine", () => {
     expect(room.round?.phase).toBe("last_words");
     expect(room.round?.speechQueue).toEqual([villager.seat]);
     machine.finishSpeech(room, villager.id);
+    expect(room.round?.phase).toBe("speech_end_audio");
+    expect(room.round?.phaseDeadlineAt).toBeNull();
+    machine.advanceAudio(room);
     expect(room.round?.phase).toBe("day_speech");
     expect(room.round?.speechQueue).not.toContain(villager.seat);
     finishSpeechPhase(machine, room, "day_speech");
@@ -245,6 +249,8 @@ describe("round machine", () => {
     machine.advanceAudio(room);
     expect(room.round?.phase).toBe("last_words");
     machine.finishSpeech(room, wolf.id);
+    expect(room.round?.phase).toBe("speech_end_audio");
+    machine.advanceAudio(room);
     expect(room.round?.phase).toBe("night_begin_audio");
     expect(room.round?.nightNumber).toBe(2);
 
@@ -280,8 +286,11 @@ describe("round machine", () => {
       ],
       result: { kind: "tie", seats: [players[0]!.seat, players[1]!.seat] },
     });
-    expect(room.round?.phase).toBe("tie_speech");
+    expect(room.round?.phase).toBe("vote_result_audio");
+    expect(room.round?.phaseDeadlineAt).toBeNull();
     expect(room.round?.tieCandidates).toEqual([players[0]!.seat, players[1]!.seat]);
+    machine.advanceAudio(room);
+    expect(room.round?.phase).toBe("tie_speech");
     finishSpeechPhase(machine, room, "tie_speech");
     expect(room.round?.phase).toBe("vote_round_2");
 
@@ -294,6 +303,8 @@ describe("round machine", () => {
       round: 2,
       result: { kind: "tie", seats: [players[0]!.seat, players[1]!.seat] },
     });
+    expect(room.round?.phase).toBe("vote_result_audio");
+    machine.advanceAudio(room);
     expect(room.round?.phase).toBe("night_begin_audio");
     expect(players.every((player) => player.alive)).toBe(true);
   });
@@ -309,6 +320,8 @@ describe("round machine", () => {
     completeNight(machine, room, hunter);
     machine.advanceAudio(room);
     machine.finishSpeech(room, hunter.id);
+    expect(room.round?.phase).toBe("speech_end_audio");
+    machine.advanceAudio(room);
     expect(room.round?.phase).toBe("hunter_action");
     expect(room.round?.phaseDeadlineAt).toBe(31_000);
     expect(projectForPlayer(room, hunter).self.selectableTargets).toHaveLength(5);
@@ -340,6 +353,7 @@ describe("round machine", () => {
     completeNight(machine, room, wolves[0]!);
     machine.advanceAudio(room);
     machine.finishSpeech(room, wolves[0]!.id);
+    machine.advanceAudio(room);
     finishSpeechPhase(machine, room, "day_speech");
     for (const voter of [...room.players.values()].filter((player) => player.alive)) {
       machine.submitVote(room, voter.id, wolves[1]!.seat);

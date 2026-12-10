@@ -10,13 +10,16 @@ export function buildAudioTask(room: RoomRecord, sequence: number): AudioTask | 
   if (round === null) return null;
   const playerClip = (seat: SeatNumber): AudioAssetFile => `player_${seat}.m4a`;
   const speaker = round.speechQueue[0];
+  const latestHistory = round.history.at(-1);
 
   switch (round.phase) {
     case "night_begin_audio":
       return task(
         round.phaseInstanceId,
         sequence,
-        round.nightNumber === 1 ? ["game_start.m4a", "night_begin.m4a", "night_begin.m4a"] : ["night_begin.m4a", "night_begin.m4a"],
+        round.nightNumber === 1
+          ? ["game_start.m4a", "night_begin.m4a", "night_begin.m4a"]
+          : ["night_begin.m4a", "night_begin.m4a"],
         "phase_open",
         true,
       );
@@ -86,18 +89,10 @@ export function buildAudioTask(room: RoomRecord, sequence: number): AudioTask | 
       return task(
         round.phaseInstanceId,
         sequence,
-        ["prompt_please.m4a", playerClip(speaker), "speech_start_suffix.m4a"],
-        "announcement",
-        false,
-      );
-    case "tie_speech":
-      if (speaker === undefined) return null;
-      return task(
-        round.phaseInstanceId,
-        sequence,
         [
-          ...(round.speechQueue.length === round.tieCandidates.length
-            ? (["vote_tie.m4a", "tie_speech_begin.m4a"] as AudioAssetFile[])
+          ...(round.speechQueue.length ===
+          [...room.players.values()].filter((player) => player.alive).length
+            ? (["day_speech_begin.m4a"] as AudioAssetFile[])
             : []),
           "prompt_please.m4a",
           playerClip(speaker),
@@ -106,16 +101,54 @@ export function buildAudioTask(room: RoomRecord, sequence: number): AudioTask | 
         "announcement",
         false,
       );
+    case "speech_end_audio":
+      if (round.speechEndContext === "last_words") {
+        return task(round.phaseInstanceId, sequence, ["last_words_end.m4a"], "phase_close", true);
+      }
+      return task(
+        round.phaseInstanceId,
+        sequence,
+        [
+          "speech_end.m4a",
+          ...(round.speechEndContext === "day_speech" && round.speechQueue.length === 0
+            ? (["all_speeches_end.m4a"] as AudioAssetFile[])
+            : []),
+        ],
+        "phase_close",
+        true,
+      );
+    case "tie_speech":
+      if (speaker === undefined) return null;
+      return task(
+        round.phaseInstanceId,
+        sequence,
+        ["prompt_please.m4a", playerClip(speaker), "speech_start_suffix.m4a"],
+        "announcement",
+        false,
+      );
     case "vote_round_1":
       return task(round.phaseInstanceId, sequence, ["vote_begin.m4a"], "phase_open", false);
     case "vote_round_2":
       return task(round.phaseInstanceId, sequence, ["revote_begin.m4a"], "phase_open", false);
+    case "vote_result_audio":
+      if (latestHistory?.type !== "vote") return null;
+      return task(
+        round.phaseInstanceId,
+        sequence,
+        latestHistory.result.kind === "tie" && latestHistory.round === 1
+          ? ["vote_end.m4a", "vote_tie.m4a", "tie_speech_begin.m4a"]
+          : latestHistory.result.kind === "tie"
+            ? ["vote_end.m4a", "revote_tie_no_exile.m4a"]
+            : ["vote_end.m4a", "vote_no_exile.m4a"],
+        "announcement",
+        true,
+      );
     case "exile_settlement":
       if (round.exiledSeat === null) return null;
       return task(
         round.phaseInstanceId,
         sequence,
-        ["exiled_player_prefix.m4a", playerClip(round.exiledSeat)],
+        ["vote_end.m4a", "exiled_player_prefix.m4a", playerClip(round.exiledSeat)],
         "announcement",
         true,
       );

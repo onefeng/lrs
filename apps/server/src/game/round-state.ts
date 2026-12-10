@@ -24,6 +24,7 @@ export type RoundState = {
   latestDeaths: SeatNumber[];
   lastWordsQueue: SeatNumber[];
   speechQueue: SeatNumber[];
+  speechEndContext: "last_words" | "day_speech" | "tie_speech" | null;
   votes: Map<string, SeatNumber | null>;
   voteRound: 1 | 2 | null;
   tieCandidates: SeatNumber[];

@@ -81,6 +81,7 @@ export class RoundMachine {
       latestDeaths: [],
       lastWordsQueue: [],
       speechQueue: [],
+      speechEndContext: null,
       votes: new Map(),
       voteRound: null,
       tieCandidates: [],
@@ -125,6 +126,12 @@ export class RoundMachine {
         break;
       case "day_announcement_audio":
         this.#beginDeathFollowup(room, "day_speech", round.latestDeaths);
+        break;
+      case "speech_end_audio":
+        this.#continueAfterSpeechEnd(room);
+        break;
+      case "vote_result_audio":
+        this.#continueAfterVoteResult(room);
         break;
       case "hunter_result_audio": {
         if (round.winner !== null) {
@@ -445,14 +452,19 @@ export class RoundMachine {
 
   #finishCurrentSpeech(room: RoomRecord): void {
     const round = this.#round(room);
-    const phase = round.phase;
+    const phase = round.phase as "last_words" | "day_speech" | "tie_speech";
+    round.speechEndContext = phase;
     round.speechQueue.shift();
+    this.#enter(room, "speech_end_audio");
+  }
+
+  #continueAfterSpeechEnd(room: RoomRecord): void {
+    const round = this.#round(room);
+    const phase = round.speechEndContext;
+    if (phase === null) throw new RoundMachineError("INVALID_PHASE");
+    round.speechEndContext = null;
     if (round.speechQueue.length > 0) {
-      this.#enterTimed(
-        room,
-        phase as "last_words" | "day_speech" | "tie_speech",
-        room.config.speechSeconds,
-      );
+      this.#enterTimed(room, phase, room.config.speechSeconds);
       return;
     }
     if (phase === "last_words") this.#continueDeathFollowup(room);
@@ -507,6 +519,16 @@ export class RoundMachine {
     if (result.kind === "tie" && round.phase === "vote_round_1") {
       round.tieCandidates = result.seats;
       round.speechQueue = [...result.seats];
+      this.#enter(room, "vote_result_audio");
+      return;
+    }
+    this.#enter(room, "vote_result_audio");
+  }
+
+  #continueAfterVoteResult(room: RoomRecord): void {
+    const round = this.#round(room);
+    const latestVote = round.history.at(-1);
+    if (latestVote?.type === "vote" && latestVote.round === 1 && latestVote.result.kind === "tie") {
       this.#enterTimed(room, "tie_speech", room.config.speechSeconds);
       return;
     }
@@ -553,6 +575,7 @@ export class RoundMachine {
     round.latestDeaths = [];
     round.lastWordsQueue = [];
     round.speechQueue = [];
+    round.speechEndContext = null;
     round.votes = new Map();
     round.voteRound = null;
     round.tieCandidates = [];
