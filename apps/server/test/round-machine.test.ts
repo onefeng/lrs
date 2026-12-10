@@ -91,6 +91,7 @@ describe("round machine", () => {
     expect(room.round?.phaseDeadlineAt).toBe(3_000);
     machine.timeout(room);
     expect(room.round?.phase).toBe("wolves_close_audio");
+    expect(room.round?.actionTimeoutAnnouncementPhaseId).toBeNull();
 
     machine.advanceAudio(room);
     machine.advanceAudio(room);
@@ -203,6 +204,22 @@ describe("round machine", () => {
     expect(room.round?.phaseDeadlineAt).toBe(3_000);
     machine.timeout(room);
     expect(room.round?.phase).toBe("witch_close_audio");
+  });
+
+  it("marks only a genuine role-action timeout for announcement", () => {
+    const room = createFullRoom();
+    const machine = new RoundMachine(
+      () => 1_000,
+      () => 0,
+    );
+    machine.start(room);
+    machine.advanceAudio(room);
+    machine.advanceAudio(room);
+
+    machine.timeout(room);
+
+    expect(room.round?.phase).toBe("wolves_close_audio");
+    expect(room.round?.actionTimeoutAnnouncementPhaseId).toBe(room.round?.phaseInstanceId);
   });
 
   it("runs last words, ordered day speeches, exile, and the next night", () => {

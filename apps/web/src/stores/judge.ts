@@ -14,6 +14,7 @@ import type {
 
 import { apiRequest, errorMessage } from "../lib/api";
 import { JudgeAudioQueue } from "../lib/audio-queue";
+import { judgeSnapshotNotices } from "../lib/judge-notices";
 import { createCommandId } from "../lib/uuid";
 
 type SessionView = { kind: "anonymous" | "judge" | "player" };
@@ -30,6 +31,8 @@ export const useJudgeStore = defineStore("judge", () => {
   const audioError = ref("");
   const pendingAudioTask = ref<AudioTask | null>(null);
   let socket: Socket | null = null;
+  let hasConnected = false;
+  let reconnectNoticePending = false;
 
   const audioQueue = new JudgeAudioQueue({
     received: async (task) => command("audio.received", { taskId: task.taskId }),
@@ -88,6 +91,8 @@ export const useJudgeStore = defineStore("judge", () => {
     audioLeader.value = false;
     audioQueue.setEnabled(false);
     audioQueue.clearPending();
+    hasConnected = false;
+    reconnectNoticePending = false;
     pendingAudioTask.value = null;
     snapshot.value = null;
   }
@@ -96,20 +101,36 @@ export const useJudgeStore = defineStore("judge", () => {
     socket?.disconnect();
     socket = io({ transports: ["websocket", "polling"] });
     socket.on("connect", () => {
+      const reconnected = hasConnected;
+      hasConnected = true;
       connected.value = true;
       error.value = "";
+      if (reconnected && reconnectNoticePending) {
+        reconnectNoticePending = false;
+        announce("judge_reconnected.m4a");
+      }
     });
     socket.on("disconnect", () => {
+      const wasAudioLeader = audioLeader.value;
       connected.value = false;
+      audioLeader.value = false;
       audioQueue.setEnabled(false);
+      if (wasAudioLeader) {
+        reconnectNoticePending = true;
+        announce("judge_disconnected.m4a");
+      }
     });
     socket.on("connect_error", (cause) => {
       connected.value = false;
       error.value = cause.message;
     });
     socket.on("state.snapshot", (next: JudgeRoomView) => {
+      const previous = snapshot.value;
       snapshot.value = next;
       audioQueue.retainPhase(next.phaseInstanceId);
+      if (previous !== null && audioLeader.value) {
+        for (const file of judgeSnapshotNotices(previous, next)) announce(file);
+      }
     });
     socket.on("audio.leader", (state: { active: boolean }) => {
       audioLeader.value = state.active;
@@ -121,6 +142,12 @@ export const useJudgeStore = defineStore("judge", () => {
     socket.on("audio.task", (task: AudioTask) => {
       pendingAudioTask.value = task;
       if (audioLeader.value) audioQueue.enqueue(task);
+    });
+  }
+
+  function announce(file: string): void {
+    void audioQueue.announce(file).catch(() => {
+      audioError.value = "提示语音播放失败，请检查浏览器权限、音频文件和设备音量。";
     });
   }
 
@@ -185,6 +212,13 @@ export const useJudgeStore = defineStore("judge", () => {
     submitting.value = true;
     error.value = "";
     try {
+      if (event === "judge.resume" && audioLeader.value) {
+        try {
+          await audioQueue.announce("game_resumed.m4a");
+        } catch {
+          audioError.value = "恢复提示语音播放失败，游戏仍将继续。";
+        }
+      }
       const command: ClientCommand = {
         commandId: createCommandId(),
         roomId: state.roomId,

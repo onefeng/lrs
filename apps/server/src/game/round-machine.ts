@@ -64,6 +64,7 @@ export class RoundMachine {
       phaseDeadlineAt: null,
       remainingMsWhenPaused: null,
       roleActionComplete: false,
+      actionTimeoutAnnouncementPhaseId: null,
       wolfVotes: new Map(),
       wolfTarget: null,
       wolfAttackPrevented: false,
@@ -283,16 +284,25 @@ export class RoundMachine {
   timeout(room: RoomRecord): void {
     const round = this.#round(room);
     switch (round.phase) {
-      case "wolves_action":
+      case "wolves_action": {
+        const actionTimedOut = !round.roleActionComplete;
         this.#finishWolfPhase(room);
+        if (actionTimedOut) this.#markActionTimeout(room);
         break;
-      case "witch_action":
+      }
+      case "witch_action": {
+        const actionTimedOut = !round.roleActionComplete;
         if (!round.roleActionComplete) round.witchAction = { type: "none" };
         this.#enter(room, "witch_close_audio");
+        if (actionTimedOut) this.#markActionTimeout(room);
         break;
-      case "seer_action":
+      }
+      case "seer_action": {
+        const actionTimedOut = !round.roleActionComplete;
         this.#enter(room, "seer_result_audio");
+        if (actionTimedOut) this.#markActionTimeout(room);
         break;
+      }
       case "last_words":
       case "day_speech":
       case "tie_speech":
@@ -304,6 +314,7 @@ export class RoundMachine {
         break;
       case "hunter_action":
         this.#finishHunterAction(room, null);
+        this.#markActionTimeout(room);
         break;
       default:
         throw new RoundMachineError("INVALID_PHASE");
@@ -346,6 +357,11 @@ export class RoundMachine {
     this.#enter(room, "wolves_close_audio");
   }
 
+  #markActionTimeout(room: RoomRecord): void {
+    const round = this.#round(room);
+    round.actionTimeoutAnnouncementPhaseId = round.phaseInstanceId;
+  }
+
   #enterRoleAction(
     room: RoomRecord,
     phase: "wolves_action" | "witch_action" | "seer_action",
@@ -354,6 +370,7 @@ export class RoundMachine {
   ): void {
     const round = this.#round(room);
     round.roleActionComplete = false;
+    round.actionTimeoutAnnouncementPhaseId = null;
     this.#enterTimed(room, phase, seconds);
     const hasActiveRole = [...room.players.values()].some(
       (player) => player.alive && player.role === role,

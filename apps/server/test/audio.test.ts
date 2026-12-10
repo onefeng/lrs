@@ -87,6 +87,17 @@ describe("audio manifest and task builder", () => {
     ]);
   });
 
+  it("prepends the action timeout announcement to the resulting phase", () => {
+    const room = startedRoom();
+    room.round!.phase = "wolves_close_audio";
+    room.round!.actionTimeoutAnnouncementPhaseId = room.round!.phaseInstanceId;
+
+    expect(buildAudioTask(room, 2)?.clips).toEqual([
+      { file: "action_time_end.m4a" },
+      { file: "wolves_close.m4a" },
+    ]);
+  });
+
   it("announces the start of daytime speeches before the first speaker", () => {
     const room = startedRoom();
     room.round!.phase = "day_speech";

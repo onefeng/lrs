@@ -47,6 +47,7 @@ describe("judge audio queue", () => {
   });
 
   it("stops the queue and reports playback failures", async () => {
+    const played: string[] = [];
     const callbacks = {
       received: vi.fn(async () => undefined),
       completed: vi.fn(async () => undefined),
@@ -55,7 +56,8 @@ describe("judge audio queue", () => {
         void errorCode;
       }),
     };
-    const queue = new JudgeAudioQueue(callbacks, async () => {
+    const queue = new JudgeAudioQueue(callbacks, async (file) => {
+      played.push(file);
       throw new DOMException("blocked", "NotAllowedError");
     });
     queue.setEnabled(true);
@@ -64,6 +66,55 @@ describe("judge audio queue", () => {
     await vi.waitFor(() => expect(callbacks.failed).toHaveBeenCalledOnce());
     expect(callbacks.completed).not.toHaveBeenCalled();
     expect(callbacks.failed.mock.calls[0]?.[1]).toBe("NotAllowedError");
+    expect(played).toEqual(["a.m4a", "audio_error.m4a"]);
+  });
+
+  it("plays local notices while managed game audio is disabled", async () => {
+    const played: string[] = [];
+    const callbacks = {
+      received: vi.fn(async () => undefined),
+      completed: vi.fn(async () => undefined),
+      failed: vi.fn(async () => undefined),
+    };
+    const queue = new JudgeAudioQueue(callbacks, async (file) => void played.push(file));
+    queue.enqueue(task("00000000-0000-4000-8000-000000000007", ["game.m4a"]));
+
+    await queue.announce("game_paused.m4a");
+
+    expect(played).toEqual(["game_paused.m4a"]);
+    expect(callbacks.received).not.toHaveBeenCalled();
+    queue.setEnabled(true);
+    await vi.waitFor(() => expect(callbacks.completed).toHaveBeenCalledOnce());
+    expect(played).toEqual(["game_paused.m4a", "game.m4a"]);
+  });
+
+  it("plays a pause notice after aborting the current managed task", async () => {
+    const played: string[] = [];
+    const callbacks = {
+      received: vi.fn(async () => undefined),
+      completed: vi.fn(async () => undefined),
+      failed: vi.fn(async () => undefined),
+    };
+    const queue = new JudgeAudioQueue(callbacks, async (file, signal) => {
+      played.push(file);
+      if (file !== "slow.m4a") return;
+      await new Promise<void>((_resolve, reject) => {
+        signal.addEventListener(
+          "abort",
+          () => reject(new DOMException("cancelled", "AbortError")),
+          { once: true },
+        );
+      });
+    });
+    queue.setEnabled(true);
+    queue.enqueue(task("00000000-0000-4000-8000-000000000008", ["slow.m4a"]));
+    await vi.waitFor(() => expect(callbacks.received).toHaveBeenCalledOnce());
+    const notice = queue.announce("game_paused.m4a");
+    queue.setEnabled(false);
+
+    await notice;
+    expect(played).toEqual(["slow.m4a", "game_paused.m4a"]);
+    expect(callbacks.failed).not.toHaveBeenCalled();
   });
 
   it("cancels stale phase audio and continues with the new phase", async () => {

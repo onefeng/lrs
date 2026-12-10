@@ -6,6 +6,22 @@ import type { AudioAssetFile } from "./manifest.js";
 import type { RoomRecord } from "../room/repository.js";
 
 export function buildAudioTask(room: RoomRecord, sequence: number): AudioTask | null {
+  const built = buildPhaseAudioTask(room, sequence);
+  const round = room.round;
+  if (
+    built === null ||
+    round === null ||
+    round.actionTimeoutAnnouncementPhaseId !== round.phaseInstanceId
+  ) {
+    return built;
+  }
+  return {
+    ...built,
+    clips: [{ file: "action_time_end.m4a" }, ...built.clips],
+  };
+}
+
+function buildPhaseAudioTask(room: RoomRecord, sequence: number): AudioTask | null {
   const round = room.round;
   if (round === null) return null;
   const playerClip = (seat: SeatNumber): AudioAssetFile => `player_${seat}.m4a`;

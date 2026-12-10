@@ -11,6 +11,7 @@ export type RoundState = {
   phaseDeadlineAt: number | null;
   remainingMsWhenPaused: number | null;
   roleActionComplete: boolean;
+  actionTimeoutAnnouncementPhaseId: string | null;
   wolfVotes: Map<string, SeatNumber | null>;
   wolfTarget: SeatNumber | null;
   wolfAttackPrevented: boolean;

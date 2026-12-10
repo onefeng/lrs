@@ -8,9 +8,17 @@ type AudioQueueCallbacks = {
 
 type PlayClip = (file: string, signal: AbortSignal) => Promise<void>;
 type Wait = (milliseconds: number) => Promise<void>;
+type QueueEntry =
+  | { kind: "task"; task: AudioTask }
+  | {
+      kind: "notice";
+      file: string;
+      resolve: () => void;
+      reject: (cause: unknown) => void;
+    };
 
 export class JudgeAudioQueue {
-  readonly #queue: AudioTask[] = [];
+  readonly #queue: QueueEntry[] = [];
   readonly #queuedIds = new Set<string>();
   readonly #completedIds = new Set<string>();
   #enabled = false;
@@ -34,8 +42,15 @@ export class JudgeAudioQueue {
   enqueue(task: AudioTask): void {
     if (this.#completedIds.has(task.taskId) || this.#queuedIds.has(task.taskId)) return;
     this.#queuedIds.add(task.taskId);
-    this.#queue.push(task);
+    this.#queue.push({ kind: "task", task });
     if (this.#enabled) void this.#drain();
+  }
+
+  announce(file: string): Promise<void> {
+    return new Promise((resolve, reject) => {
+      this.#queue.push({ kind: "notice", file, resolve, reject });
+      void this.#drain();
+    });
   }
 
   async test(): Promise<void> {
@@ -44,7 +59,11 @@ export class JudgeAudioQueue {
 
   clearPending(): void {
     this.#controller?.abort();
-    this.#queue.splice(0);
+    for (const entry of this.#queue.splice(0)) {
+      if (entry.kind === "notice") {
+        entry.reject(new DOMException("音频播放已中断", "AbortError"));
+      }
+    }
     this.#queuedIds.clear();
   }
 
@@ -54,7 +73,9 @@ export class JudgeAudioQueue {
       this.#controller?.abort();
     }
     for (let index = this.#queue.length - 1; index >= 0; index -= 1) {
-      const task = this.#queue[index]!;
+      const entry = this.#queue[index]!;
+      if (entry.kind === "notice") continue;
+      const task = entry.task;
       if (task.phaseInstanceId === phaseInstanceId) continue;
       this.#queuedIds.delete(task.taskId);
       this.#queue.splice(index, 1);
@@ -62,13 +83,23 @@ export class JudgeAudioQueue {
   }
 
   async #drain(): Promise<void> {
-    if (!this.#enabled || this.#playing) return;
-    const task = this.#queue.shift();
-    if (task === undefined) return;
+    if (this.#playing) return;
+    const entryIndex = this.#enabled
+      ? 0
+      : this.#queue.findIndex((entry) => entry.kind === "notice");
+    if (entryIndex < 0) return;
+    const entry = this.#queue.splice(entryIndex, 1)[0];
+    if (entry === undefined) return;
     this.#playing = true;
-    this.#currentTask = task;
+    this.#currentTask = entry.kind === "task" ? entry.task : null;
     this.#controller = new AbortController();
     try {
+      if (entry.kind === "notice") {
+        await this.playClip(entry.file, this.#controller.signal);
+        entry.resolve();
+        return;
+      }
+      const task = entry.task;
       await this.callbacks.received(task);
       for (const clip of task.clips) {
         await this.playClip(clip.file, this.#controller.signal);
@@ -78,21 +109,31 @@ export class JudgeAudioQueue {
       this.#queuedIds.delete(task.taskId);
       await this.callbacks.completed(task);
     } catch (error) {
-      this.#queuedIds.delete(task.taskId);
+      if (entry.kind === "task") this.#queuedIds.delete(entry.task.taskId);
       if (error instanceof DOMException && error.name === "AbortError") {
         this.#enabled = this.#keepEnabledAfterAbort;
         this.#keepEnabledAfterAbort = false;
+        if (entry.kind === "notice") entry.reject(error);
         return;
       }
+      if (entry.kind === "notice") {
+        entry.reject(error);
+        return;
+      }
+      const task = entry.task;
       this.#enabled = false;
-      this.#queue.splice(0);
+      for (const queued of this.#queue.splice(0)) {
+        if (queued.kind === "task") this.#queuedIds.delete(queued.task.taskId);
+        else queued.reject(error);
+      }
       const errorCode = error instanceof Error ? error.name || "AUDIO_ERROR" : "AUDIO_ERROR";
+      await this.playClip("audio_error.m4a", new AbortController().signal).catch(() => undefined);
       await this.callbacks.failed(task, errorCode).catch(() => undefined);
     } finally {
       this.#playing = false;
       this.#controller = null;
       this.#currentTask = null;
-      if (this.#enabled) void this.#drain();
+      void this.#drain();
     }
   }
 }
