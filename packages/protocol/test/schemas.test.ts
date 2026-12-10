@@ -15,6 +15,7 @@ describe("protocol schemas", () => {
   it("applies the documented timer defaults", () => {
     expect(gameConfigSchema.parse({ capacity: 5 })).toEqual({
       capacity: 5,
+      lastWordsMode: "standard",
       wolvesActionSeconds: 60,
       witchActionSeconds: 60,
       seerActionSeconds: 60,
@@ -22,6 +23,9 @@ describe("protocol schemas", () => {
       speechSeconds: 120,
       voteSeconds: 30,
     });
+    expect(gameConfigSchema.parse({ capacity: 5, lastWordsMode: "greedy" }).lastWordsMode).toBe(
+      "greedy",
+    );
   });
 
   it("validates realtime command payloads", () => {

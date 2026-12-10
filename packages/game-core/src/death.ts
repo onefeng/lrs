@@ -1,4 +1,4 @@
-import type { SeatNumber } from "@lrs/protocol";
+import type { LastWordsMode, SeatNumber } from "@lrs/protocol";
 
 import type { GamePlayer, PendingDeath } from "./model.js";
 
@@ -34,7 +34,9 @@ export function canHunterShoot(player: GamePlayer): boolean {
 export function canLeaveLastWords(input: {
   causes: readonly PendingDeath["cause"][];
   nightNumber: number;
+  mode: LastWordsMode;
 }): boolean {
-  if (input.causes.includes("witch_poison")) return false;
+  if (input.causes.length === 0 || input.causes.includes("witch_poison")) return false;
+  if (input.mode === "greedy") return true;
   return input.causes.includes("exile") || input.nightNumber === 1;
 }

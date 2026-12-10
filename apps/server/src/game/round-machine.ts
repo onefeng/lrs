@@ -403,6 +403,7 @@ export class RoundMachine {
       return canLeaveLastWords({
         causes: player.deathCauses,
         nightNumber: round.nightNumber,
+        mode: room.config.lastWordsMode,
       });
     });
     round.hunterQueue = [

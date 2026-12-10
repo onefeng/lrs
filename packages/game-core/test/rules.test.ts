@@ -101,14 +101,43 @@ describe("seer, death, and hunter rules", () => {
   });
 
   it("applies the documented last-words rules", () => {
-    expect(canLeaveLastWords({ causes: ["wolf_attack"], nightNumber: 1 })).toBe(true);
-    expect(canLeaveLastWords({ causes: ["hunter_shot"], nightNumber: 1 })).toBe(true);
-    expect(canLeaveLastWords({ causes: ["witch_poison"], nightNumber: 1 })).toBe(false);
-    expect(canLeaveLastWords({ causes: ["wolf_attack", "witch_poison"], nightNumber: 1 })).toBe(
+    expect(canLeaveLastWords({ causes: ["wolf_attack"], nightNumber: 1, mode: "standard" })).toBe(
+      true,
+    );
+    expect(canLeaveLastWords({ causes: ["hunter_shot"], nightNumber: 1, mode: "standard" })).toBe(
+      true,
+    );
+    expect(canLeaveLastWords({ causes: ["witch_poison"], nightNumber: 1, mode: "standard" })).toBe(
       false,
     );
-    expect(canLeaveLastWords({ causes: ["wolf_attack"], nightNumber: 2 })).toBe(false);
-    expect(canLeaveLastWords({ causes: ["exile"], nightNumber: 3 })).toBe(true);
+    expect(
+      canLeaveLastWords({
+        causes: ["wolf_attack", "witch_poison"],
+        nightNumber: 1,
+        mode: "standard",
+      }),
+    ).toBe(false);
+    expect(canLeaveLastWords({ causes: ["wolf_attack"], nightNumber: 2, mode: "standard" })).toBe(
+      false,
+    );
+    expect(canLeaveLastWords({ causes: ["exile"], nightNumber: 3, mode: "standard" })).toBe(true);
+  });
+
+  it("allows every non-poison death to leave last words in greedy mode", () => {
+    expect(canLeaveLastWords({ causes: ["wolf_attack"], nightNumber: 3, mode: "greedy" })).toBe(
+      true,
+    );
+    expect(canLeaveLastWords({ causes: ["hunter_shot"], nightNumber: 3, mode: "greedy" })).toBe(
+      true,
+    );
+    expect(canLeaveLastWords({ causes: ["exile"], nightNumber: 3, mode: "greedy" })).toBe(true);
+    expect(
+      canLeaveLastWords({
+        causes: ["hunter_shot", "witch_poison"],
+        nightNumber: 3,
+        mode: "greedy",
+      }),
+    ).toBe(false);
   });
 });
 

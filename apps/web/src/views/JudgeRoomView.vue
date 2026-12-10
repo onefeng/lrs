@@ -13,6 +13,7 @@ const router = useRouter();
 const roomId = ref("42");
 const capacity = ref<5 | 6 | 7>(5);
 const config = reactive({
+  lastWordsMode: "standard" as GameConfig["lastWordsMode"],
   wolvesActionSeconds: 60,
   witchActionSeconds: 60,
   seerActionSeconds: 60,
@@ -38,6 +39,7 @@ watch(
     if (room === null) return;
     roomId.value = room.roomId;
     capacity.value = room.capacity;
+    config.lastWordsMode = room.config.lastWordsMode;
     config.wolvesActionSeconds = room.config.wolvesActionSeconds;
     config.witchActionSeconds = room.config.witchActionSeconds;
     config.seerActionSeconds = room.config.seerActionSeconds;
@@ -187,6 +189,13 @@ async function logout(): Promise<void> {
             <option :value="5">5 人</option>
             <option :value="6">6 人</option>
             <option :value="7">7 人</option>
+          </select>
+        </label>
+        <label class="field">
+          <span>遗言模式</span>
+          <select v-model="config.lastWordsMode">
+            <option value="standard">标准模式（首夜及放逐）</option>
+            <option value="greedy">贪婪模式（除毒杀外均可）</option>
           </select>
         </label>
         <label class="field compact-field">
@@ -362,6 +371,13 @@ async function logout(): Promise<void> {
                   <option :value="5">5 人</option>
                   <option :value="6">6 人</option>
                   <option :value="7">7 人</option>
+                </select>
+              </label>
+              <label class="field compact-field">
+                <span>遗言模式</span>
+                <select v-model="config.lastWordsMode">
+                  <option value="standard">标准模式（首夜及放逐）</option>
+                  <option value="greedy">贪婪模式（除毒杀外均可）</option>
                 </select>
               </label>
               <label class="field compact-field">

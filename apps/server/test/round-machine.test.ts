@@ -134,6 +134,31 @@ describe("round machine", () => {
     expect(room.round?.phase).toBe("day_speech");
   });
 
+  it("allows later non-poison deaths to leave last words in greedy mode", () => {
+    const rooms = new RoomRepository();
+    const room = rooms.create(
+      "42",
+      gameConfigSchema.parse({ capacity: 6, lastWordsMode: "greedy" }),
+    );
+    for (let index = 0; index < 6; index += 1) rooms.join("42");
+    const machine = new RoundMachine(
+      () => 1_000,
+      () => 0,
+    );
+    machine.start(room);
+    const victim = [...room.players.values()][0]!;
+    victim.alive = false;
+    victim.deathCauses = ["wolf_attack"];
+    room.round!.nightNumber = 2;
+    room.round!.phase = "day_announcement_audio";
+    room.round!.latestDeaths = [victim.seat];
+
+    machine.advanceAudio(room);
+
+    expect(room.round?.lastWordsQueue).toEqual([victim.seat]);
+    expect(room.round?.phase).toBe("last_words");
+  });
+
   it("freezes and restores a timed phase", () => {
     let now = 5_000;
     const room = createFullRoom();
