@@ -2,7 +2,7 @@
 
 ## 1. 准备环境
 
-目标主机需要 Linux、Docker Engine 和 Docker Compose v2。将 PRD 第 12 节列出的全部 `.m4a` 文件放入 `apps/web/public/audio/`；生产服务会检查文件名、文件存在性和非空内容，缺失时拒绝启动。
+目标主机需要 Linux、Docker Engine 和 Docker Compose v2。将[产品需求第 12 节](./product-requirements.md#12-预录语音资产清单)列出的全部 `.m4a` 文件放入 `apps/web/public/audio/`；生产服务会检查文件名、文件存在性和非空内容，缺失时拒绝启动。
 
 ```bash
 cp .env.example .env

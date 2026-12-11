@@ -2,7 +2,7 @@
 
 ## 1. 文档信息
 
-- 对应需求文档：`product-requirements.md`
+- 对应需求文档：[产品需求](./product-requirements.md)
 - 产品形态：局域网服务端 + 网页法官端 + 手机网页玩家端
 - 技术路线：TypeScript 全栈
 - 目标版本：MVP
@@ -992,7 +992,7 @@ TRUST_PROXY=false
 
 技术上同时满足以下条件后，才视为 MVP 开发完成：
 
-1. `product-requirements.md` 第 10 节验收标准全部通过。
+1. [产品需求](./product-requirements.md)第 10 节验收标准全部通过。
 2. 游戏核心、状态机、权限投影和幂等逻辑具备自动化测试。
 3. Playwright 能完成至少一条 6 人局和一条 7 人局完整流程。
 4. 法官端音频失败、刷新和断线不会造成自动错误推进或重复结算。
