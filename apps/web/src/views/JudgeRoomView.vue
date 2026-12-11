@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 
-import type { GameConfig, GameModeId, RoomId, SeatNumber } from "@lrs/protocol";
+import type { GameConfig, GameModeId, Role, RoomId, SeatNumber } from "@lrs/protocol";
 import { GAME_MODE_DEFINITIONS } from "@lrs/protocol/game-catalog";
 
 import CountdownTimer from "../components/CountdownTimer.vue";
@@ -26,6 +26,7 @@ const config = reactive({
 const localError = ref("");
 const pageVisible = ref(document.visibilityState === "visible");
 const wakeLockActive = ref(false);
+const revealedRoles = reactive(new Map<SeatNumber, Role>());
 let wakeLock: { release: () => Promise<void> } | null = null;
 
 const activeConfig = computed<GameConfig>(() => ({ gameModeId: gameModeId.value, ...config }));
@@ -48,6 +49,13 @@ watch(
     config.hunterActionSeconds = room.config.hunterActionSeconds;
     config.speechSeconds = room.config.speechSeconds;
     config.voteSeconds = room.config.voteSeconds;
+  },
+);
+
+watch(
+  () => judge.snapshot?.status,
+  (status, previousStatus) => {
+    if (status === "playing" && previousStatus !== "playing") revealedRoles.clear();
   },
 );
 
@@ -135,6 +143,26 @@ async function rebuildRoom(): Promise<void> {
 async function kickPlayer(seat: number): Promise<void> {
   if (!window.confirm(`确定将 ${seat} 号玩家移出房间吗？该玩家需要重新加入。`)) return;
   await run(() => judge.kickPlayer(seat as SeatNumber));
+}
+
+async function toggleRole(seat: number): Promise<void> {
+  const seatNumber = seat as SeatNumber;
+  if (revealedRoles.has(seatNumber)) {
+    revealedRoles.delete(seatNumber);
+    return;
+  }
+  await run(async () => {
+    const revealed = await judge.revealRole(seatNumber);
+    revealedRoles.set(seatNumber, revealed.role);
+  });
+}
+
+function revealedRole(seat: number): Role | undefined {
+  return revealedRoles.get(seat as SeatNumber);
+}
+
+function roleIsRevealed(seat: number): boolean {
+  return revealedRoles.has(seat as SeatNumber);
 }
 
 async function run(operation: () => Promise<void>): Promise<void> {
@@ -346,6 +374,18 @@ async function logout(): Promise<void> {
                     roleLabels[judge.snapshot.players.find((player) => player.seat === seat)!.role!]
                   }}</span
                 >
+                <span v-else-if="revealedRole(seat)" class="role-chip">
+                  身份：{{ roleLabels[revealedRole(seat)!] }}
+                </span>
+                <button
+                  v-if="judge.snapshot.status === 'playing'"
+                  class="ghost-button seat-role-button"
+                  type="button"
+                  :disabled="judge.submitting"
+                  @click="toggleRole(seat)"
+                >
+                  {{ roleIsRevealed(seat) ? "隐藏身份" : "查看身份" }}
+                </button>
                 <button
                   v-if="['waiting', 'round_ended'].includes(judge.snapshot.status)"
                   class="danger-button seat-kick-button"

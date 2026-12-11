@@ -229,6 +229,23 @@ describe("server application", () => {
     const joined = await app.inject({ method: "POST", url: "/api/v1/rooms/42/join" });
     const resumeToken = joined.json().data.resumeToken as string;
 
+    const unauthorizedRole = await app.inject({
+      method: "GET",
+      url: "/api/v1/rooms/42/players/1/role",
+    });
+    expect(unauthorizedRole.statusCode).toBe(401);
+
+    const unassignedRole = await app.inject({
+      method: "GET",
+      url: "/api/v1/rooms/42/players/1/role",
+      cookies: adminCookies,
+    });
+    expect(unassignedRole.statusCode).toBe(409);
+    expect(unassignedRole.json()).toMatchObject({
+      ok: false,
+      error: { code: "GAME_NOT_STARTED" },
+    });
+
     const unauthorized = await app.inject({
       method: "DELETE",
       url: "/api/v1/rooms/42/players/1",

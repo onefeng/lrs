@@ -43,6 +43,17 @@ test.describe("judge and isolated player clients", () => {
       await expect(page.getByRole("heading", { name: "5 / 6" })).toBeVisible();
       await expect(players[0]!.page.getByRole("heading", { name: "加入房间" })).toBeVisible();
       await expect(players[0]!.page.getByText("你已被管理员移出房间")).toBeVisible();
+
+      await players[0]!.page.getByLabel("两位数房间号").fill("42");
+      await players[0]!.page.getByRole("button", { name: "加入房间" }).click();
+      await expect(page.getByRole("heading", { name: "6 / 6" })).toBeVisible();
+      await page.getByRole("button", { name: "开始游戏" }).click();
+
+      const firstSeat = page.locator(".seat-card").filter({ hasText: "1 号" });
+      await firstSeat.getByRole("button", { name: "查看身份" }).click();
+      await expect(firstSeat.locator(".role-chip")).toContainText("身份：");
+      await firstSeat.getByRole("button", { name: "隐藏身份" }).click();
+      await expect(firstSeat.locator(".role-chip")).toHaveCount(0);
     } finally {
       await sharedSessionPlayer.close();
       await closePlayers(players);

@@ -8,6 +8,7 @@ import type {
   ClientCommand,
   GameConfig,
   JudgeRoomView,
+  PlayerRoleReveal,
   RoomId,
   SeatNumber,
 } from "@lrs/protocol";
@@ -204,6 +205,23 @@ export const useJudgeStore = defineStore("judge", () => {
     }
   }
 
+  async function revealRole(seat: SeatNumber): Promise<PlayerRoleReveal> {
+    const room = snapshot.value;
+    if (room === null) throw new Error("房间尚未创建");
+    submitting.value = true;
+    error.value = "";
+    try {
+      return await apiRequest<PlayerRoleReveal>(
+        `/api/v1/rooms/${room.roomId}/players/${seat}/role`,
+      );
+    } catch (cause) {
+      error.value = errorMessage(cause);
+      throw cause;
+    } finally {
+      submitting.value = false;
+    }
+  }
+
   async function command(event: string, payload: unknown = {}): Promise<void> {
     const state = snapshot.value;
     if (socket === null || !connected.value || state === null) {
@@ -269,6 +287,7 @@ export const useJudgeStore = defineStore("judge", () => {
     closeRoom,
     rebuildRoom,
     kickPlayer,
+    revealRole,
     command,
     testAudio,
   };

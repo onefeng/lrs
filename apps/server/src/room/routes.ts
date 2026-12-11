@@ -97,6 +97,36 @@ export async function registerRoomRoutes(
     return { ok: true, data: projectForAnonymous(room) };
   });
 
+  app.get(
+    "/api/v1/rooms/:roomId/players/:seat/role",
+    { preHandler: requireJudge(sessions) },
+    async (request, reply) => {
+      reply.header("cache-control", "no-store");
+      const params = kickPlayerParamsSchema.parse(request.params);
+      const room = rooms.find(params.roomId);
+      if (room === null) {
+        return reply.status(404).send({
+          ok: false,
+          error: { code: "ROOM_NOT_FOUND", message: roomErrorMessages.ROOM_NOT_FOUND },
+        });
+      }
+      const player = [...room.players.values()].find((item) => item.seat === params.seat);
+      if (player === undefined) {
+        return reply.status(404).send({
+          ok: false,
+          error: { code: "PLAYER_NOT_FOUND", message: roomErrorMessages.PLAYER_NOT_FOUND },
+        });
+      }
+      if (player.role === null) {
+        return reply.status(409).send({
+          ok: false,
+          error: { code: "GAME_NOT_STARTED", message: "游戏尚未开始，身份还未分配" },
+        });
+      }
+      return { ok: true, data: { seat: player.seat, role: player.role } };
+    },
+  );
+
   app.delete(
     "/api/v1/rooms/:roomId/players/:seat",
     { preHandler: requireJudge(sessions) },

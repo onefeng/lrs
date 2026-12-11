@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { gameConfigSchema, roomIdSchema, seatNumberSchema } from "./game.js";
+import type { Role } from "./game.js";
 
 export const createRoomSchema = z.object({
   roomId: roomIdSchema,
@@ -20,6 +21,11 @@ export const kickPlayerParamsSchema = joinRoomSchema.extend({
 });
 
 export type KickPlayerParams = z.infer<typeof kickPlayerParamsSchema>;
+
+export type PlayerRoleReveal = {
+  seat: z.infer<typeof seatNumberSchema>;
+  role: Role;
+};
 
 export const joinedPlayerSchema = z.object({
   roomId: roomIdSchema,

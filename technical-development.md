@@ -515,11 +515,12 @@ projectForAnonymous(roomState): PublicRoomView;
 - 当前阶段是否已完成必要提交的匿名状态。
 - 倒计时、暂停状态和语音状态。
 - 游戏结束后的全部身份。
+- 游戏进行中由管理员主动请求的单个座位身份；该信息使用独立鉴权接口返回，不进入常规法官快照。
 - 已公开的夜间死亡记录，以及投票结束后的逐人票型、票数和结算结果。
 
 禁止包含：
 
-- 游戏中的身份。
+- 未经管理员主动请求的游戏中身份，以及一次性返回多名玩家身份的批量接口。
 - 当前行动对应的角色座位号。
 - 击杀、用药、查验和投票的具体目标。
 - “需要提交人数”等可能反推出角色是否存活的信息。
@@ -560,6 +561,7 @@ projectForAnonymous(roomState): PublicRoomView;
 | POST | `/rooms/:roomId/rebuild` | 管理员 | 二次确认后重建房间 |
 | POST | `/rooms/:roomId/join` | 匿名 | 玩家加入并分配座位 |
 | DELETE | `/rooms/:roomId/players/:seat` | 管理员 | 等待开局或局后移出玩家并撤销其会话 |
+| GET | `/rooms/:roomId/players/:seat/role` | 管理员 | 游戏开始后按座位单独查看玩家身份 |
 | POST | `/rooms/:roomId/leave` | 玩家 | 结束后退出并释放座位 |
 | GET | `/rooms/:roomId/snapshot` | 已认证 | 获取权限范围内状态快照 |
 | GET | `/health/live` | 匿名 | 进程存活检查 |

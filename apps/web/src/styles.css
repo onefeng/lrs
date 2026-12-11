@@ -391,6 +391,12 @@ select:focus-visible {
   padding: 0 10px;
 }
 
+.seat-role-button {
+  min-height: 36px;
+  margin-top: 4px;
+  padding: 0 10px;
+}
+
 .role-chip {
   color: #f4c274;
   font-weight: 700;
