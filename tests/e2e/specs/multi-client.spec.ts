@@ -17,6 +17,10 @@ test.describe("judge and isolated player clients", () => {
       sharedSessionPlayer.getByRole("heading", { name: "1 号玩家 · 小明" }),
     ).toBeVisible();
 
+    await sharedSessionPlayer.reload();
+    await expect(
+      sharedSessionPlayer.getByRole("heading", { name: "1 号玩家 · 小明" }),
+    ).toBeVisible();
     const players = await joinPlayers(browser, "42", 5, 2);
 
     try {

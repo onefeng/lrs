@@ -118,14 +118,18 @@ export async function buildApp(config: AppConfig): Promise<FastifyInstance> {
   const realtime = new RealtimeGateway(app, rooms, sessions, games);
   games.setBroadcaster((room) => realtime.broadcastRoom(room));
   app.addHook("onClose", async () => games.dispose());
-  await registerAuthRoutes(app, { passwordHash: config.adminPasswordHash, sessions });
+  await registerAuthRoutes(app, {
+    passwordHash: config.adminPasswordHash,
+    sessions,
+    onLogout: (token) => realtime.revokeJudge(token),
+  });
   await registerRoomRoutes(
     app,
     rooms,
     sessions,
     confirmations,
     (room) => games.publishExternalChange(room),
-    (playerId) => realtime.kickPlayer(playerId),
+    (playerId, message) => realtime.kickPlayer(playerId, message),
   );
   await registerSessionRoutes(app, sessions, rooms);
   return app;

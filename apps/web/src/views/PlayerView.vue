@@ -233,7 +233,9 @@ async function leave(): Promise<void> {
       >
         <p class="eyebrow">野孩子行动</p>
         <h2>选择一名玩家作为榜样</h2>
-        <p class="muted">榜样死亡后，你将转变为狼人阵营。选择后不能修改。</p>
+        <p class="muted">
+          榜样死亡后，你将转变为狼人阵营。选择后不能修改，30 秒内未选择将由系统随机指定。
+        </p>
         <div class="target-grid">
           <button
             v-for="seat in state.self.selectableTargets"

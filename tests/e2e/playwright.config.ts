@@ -7,6 +7,8 @@ const repositoryRoot = resolve(import.meta.dirname, "../..");
 export default defineConfig({
   testDir: "./specs",
   fullyParallel: false,
+  workers: 1,
+  timeout: 120_000,
   retries: process.env.CI === undefined ? 0 : 1,
   reporter: process.env.CI === undefined ? "line" : "github",
   use: {
@@ -28,7 +30,7 @@ export default defineConfig({
       "node apps/server/dist/main.js",
     cwd: repositoryRoot,
     url: "http://localhost:3100/api/v1/health/live",
-    reuseExistingServer: process.env.CI === undefined,
+    reuseExistingServer: false,
     timeout: 30_000,
   },
 });

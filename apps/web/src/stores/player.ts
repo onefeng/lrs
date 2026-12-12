@@ -69,6 +69,12 @@ export const usePlayerStore = defineStore("player", () => {
     }
     connecting.value = true;
     socket = io({ auth: { resumeToken: resumeToken.value }, transports: ["websocket", "polling"] });
+    socket.on("session.principal", ({ kind }) => {
+      if (kind !== "player") {
+        clearSession();
+        error.value = "座位已失效，请重新加入房间";
+      }
+    });
     socket.on("connect", () => {
       connected.value = true;
       connecting.value = false;
@@ -126,6 +132,7 @@ export const usePlayerStore = defineStore("player", () => {
   function clearSession(): void {
     socket?.disconnect();
     socket = null;
+    connecting.value = false;
     connected.value = false;
     snapshot.value = null;
     resumeToken.value = null;

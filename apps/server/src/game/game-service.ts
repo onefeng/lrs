@@ -89,10 +89,10 @@ export class GameService {
 
   start(command: ClientCommand): Promise<GameCommandAck> {
     return this.#execute(command, {}, (room) => {
+      this.machine.start(room);
       room.audio.currentTask = null;
       room.audio.completedPhaseInstanceIds.clear();
       room.audio.errorCode = null;
-      this.machine.start(room);
     });
   }
 
@@ -108,9 +108,10 @@ export class GameService {
       if (currentTask === null || currentTask.taskId !== taskId) {
         throw new RoundMachineError("INVALID_PHASE");
       }
-      room.audio.currentTask = null;
+      if (room.round?.phase === "paused") throw new RoundMachineError("INVALID_PHASE");
       if (currentTask.blocking) this.machine.advanceAudio(room);
       else room.audio.completedPhaseInstanceIds.add(currentTask.phaseInstanceId);
+      room.audio.currentTask = null;
     });
   }
 

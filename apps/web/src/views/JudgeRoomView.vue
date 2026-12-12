@@ -11,6 +11,12 @@ import { useJudgeStore } from "../stores/judge";
 
 const judge = useJudgeStore();
 const router = useRouter();
+watch(
+  () => judge.authenticated,
+  (authenticated) => {
+    if (!authenticated) void router.replace("/judge/login");
+  },
+);
 const roomId = ref("42");
 const gameModeId = ref<GameModeId>("standard_5");
 const gameModeIds = Object.keys(GAME_MODE_DEFINITIONS) as GameModeId[];
@@ -59,7 +65,7 @@ watch(
 watch(
   () => judge.snapshot?.status,
   (status, previousStatus) => {
-    if (status === "playing" && previousStatus !== "playing") revealedRoles.clear();
+    if (status !== "playing" || previousStatus !== "playing") revealedRoles.clear();
   },
 );
 

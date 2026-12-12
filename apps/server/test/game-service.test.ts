@@ -271,3 +271,25 @@ describe("game service", () => {
     service.dispose();
   });
 });
+
+it("preserves blocking audio after rejected starts and late completions during pause", async () => {
+  const { rooms, room } = createRoom();
+  const service = deterministicService(rooms);
+  await service.start(command(room));
+  const task = room.audio.currentTask!;
+  expect(await service.start(command(room))).toMatchObject({
+    ok: false,
+    error: { code: "ROOM_ALREADY_STARTED" },
+  });
+  expect(room.audio.currentTask).toBe(task);
+  await service.pause(command(room));
+  expect(await service.completeAudio(command(room), task.taskId)).toMatchObject({
+    ok: false,
+    error: { code: "INVALID_PHASE" },
+  });
+  expect(room.audio.currentTask).toBe(task);
+  await service.resume(command(room));
+  expect((await service.completeAudio(command(room), task.taskId)).ok).toBe(true);
+  expect(room.round?.phase).toBe("wolves_open_audio");
+  service.dispose();
+});

@@ -17,7 +17,7 @@ import type { PlayerRecord, RoomRecord, RoomRepository } from "../room/repositor
 
 type Principal =
   | { kind: "anonymous" }
-  | { kind: "judge" }
+  | { kind: "judge"; token: string }
   | { kind: "player"; room: RoomRecord; player: PlayerRecord };
 
 type SocketAuth = {
@@ -28,7 +28,7 @@ type Acknowledge = (response: GameCommandAck) => void;
 
 export class RealtimeGateway {
   readonly #io: SocketServer;
-  readonly #judgeConnections = new Set<string>();
+  readonly #judgeConnections = new Map<string, string>();
   readonly #playerConnections = new Map<string, number>();
   #audioLeaderId: string | null = null;
 
@@ -49,7 +49,7 @@ export class RealtimeGateway {
   }
 
   broadcastRoom(room: RoomRecord): void {
-    for (const socketId of this.#judgeConnections) {
+    for (const socketId of this.#judgeConnections.keys()) {
       const socket = this.#io.sockets.sockets.get(socketId);
       if (socket !== undefined) void socket.join(this.#judgeRoom(room.roomId));
     }
@@ -66,9 +66,18 @@ export class RealtimeGateway {
     }
   }
 
-  kickPlayer(playerId: string): void {
+  revokeJudge(token: string): void {
+    for (const [id, session] of this.#judgeConnections) {
+      if (session !== token) continue;
+      const socket = this.#io.sockets.sockets.get(id);
+      socket?.emit("session.revoked");
+      socket?.disconnect(true);
+    }
+  }
+
+  kickPlayer(playerId: string, message = "你已被管理员移出房间"): void {
     const playerRoom = this.#playerRoom(playerId);
-    this.#io.to(playerRoom).emit("player.kicked", { message: "你已被管理员移出房间" });
+    this.#io.to(playerRoom).emit("player.kicked", { message });
     this.#io.in(playerRoom).disconnectSockets(true);
   }
 
@@ -77,13 +86,15 @@ export class RealtimeGateway {
     if (typeof auth.resumeToken === "string") {
       const match = this.rooms.findPlayerByToken(auth.resumeToken);
       if (match !== null) return { kind: "player", ...match };
+      return { kind: "anonymous" };
     }
 
     const cookies = app.parseCookie(socket.handshake.headers.cookie ?? "");
     const signedCookie = cookies[ADMIN_SESSION_COOKIE];
     if (signedCookie !== undefined) {
       const unsigned = app.unsignCookie(signedCookie);
-      if (unsigned.valid && this.sessions.has(unsigned.value)) return { kind: "judge" };
+      if (unsigned.valid && this.sessions.has(unsigned.value))
+        return { kind: "judge", token: unsigned.value };
     }
     return { kind: "anonymous" };
   }
@@ -93,26 +104,36 @@ export class RealtimeGateway {
     socket.emit("session.principal", { kind: principal.kind });
 
     if (principal.kind === "judge") {
-      this.#judgeConnections.add(socket.id);
-      if (this.#audioLeaderId !== null) {
-        this.#io.sockets.sockets.get(this.#audioLeaderId)?.emit("audio.leader", { active: false });
-      }
-      this.#audioLeaderId = socket.id;
-      socket.emit("audio.leader", { active: true });
+      this.#judgeConnections.set(socket.id, principal.token);
+      socket.use((_packet, next) => {
+        if (this.sessions.has(principal.token)) next();
+        else socket.disconnect(true);
+      });
+      this.#audioLeaderId ??= socket.id;
+      socket.emit("audio.leader", { active: this.#audioLeaderId === socket.id });
       socket.once("disconnect", () => {
         this.#judgeConnections.delete(socket.id);
         if (this.#audioLeaderId !== socket.id) return;
-        this.#audioLeaderId = null;
         const activeRoom = this.rooms.getActive();
+        this.#audioLeaderId = null;
+        for (const [id, token] of this.#judgeConnections) {
+          const successor = this.#io.sockets.sockets.get(id);
+          if (!successor?.connected || !this.sessions.has(token)) continue;
+          this.#audioLeaderId = id;
+          successor.emit("audio.leader", { active: true });
+          if (activeRoom?.audio.currentTask)
+            successor.emit("audio.task", activeRoom.audio.currentTask);
+          return;
+        }
         if (activeRoom !== null) void this.games.handleJudgeDisconnected(activeRoom.roomId);
       });
       this.#registerJudgeCommands(app, socket);
       const room = this.rooms.getActive();
       if (room !== null) {
-        if (room.status === "playing") void this.games.handleJudgeDisconnected(room.roomId);
         void socket.join(this.#judgeRoom(room.roomId));
         socket.emit("state.snapshot", projectForJudge(room));
-        if (room.audio.currentTask !== null) socket.emit("audio.task", room.audio.currentTask);
+        if (this.#audioLeaderId === socket.id && room.audio.currentTask !== null)
+          socket.emit("audio.task", room.audio.currentTask);
       }
       return;
     }
@@ -192,7 +213,8 @@ export class RealtimeGateway {
     operation: () => Promise<GameCommandAck>,
   ): Promise<void> {
     try {
-      acknowledge?.(await operation());
+      const result = await operation();
+      acknowledge?.(result);
     } catch (error) {
       if (error instanceof ZodError) {
         acknowledge?.({

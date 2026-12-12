@@ -298,6 +298,9 @@ importers:
       '@playwright/test':
         specifier: ^1.65.2
         version: 1.65.2
+      socket.io-client:
+        specifier: ^4.8.4
+        version: 4.8.4
 
 packages:
 

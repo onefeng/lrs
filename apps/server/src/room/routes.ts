@@ -31,7 +31,7 @@ export async function registerRoomRoutes(
   sessions: AdminSessionStore,
   confirmations: RoomConfirmationStore,
   onRoomChanged: (room: RoomRecord) => void,
-  onPlayerKicked: (playerId: string) => void,
+  onPlayerKicked: (playerId: string, message?: string) => void,
 ): Promise<void> {
   app.post("/api/v1/rooms", { preHandler: requireJudge(sessions) }, async (request, reply) => {
     const input = createRoomSchema.parse(request.body);
@@ -177,7 +177,9 @@ export async function registerRoomRoutes(
           error: { code: "CONFIRMATION_INVALID", message: "关闭确认已失效，请重新确认" },
         });
       }
+      const oldPlayers = [...(rooms.find(params.roomId)?.players.keys() ?? [])];
       const room = rooms.close(params.roomId);
+      for (const id of oldPlayers) onPlayerKicked(id, "房间已关闭，请重新加入");
       onRoomChanged(room);
       return { ok: true, data: projectForJudge(room) };
     },
@@ -195,7 +197,9 @@ export async function registerRoomRoutes(
           error: { code: "CONFIRMATION_INVALID", message: "重建确认已失效，请重新确认" },
         });
       }
+      const oldPlayers = [...(rooms.find(params.roomId)?.players.keys() ?? [])];
       const room = rooms.rebuild(params.roomId, input.roomId, input.config);
+      for (const id of oldPlayers) onPlayerKicked(id, "房间已重建，请重新加入");
       onRoomChanged(room);
       return { ok: true, data: projectForJudge(room) };
     },

@@ -133,7 +133,7 @@ export class RoundMachine {
         }
         break;
       case "wild_child_open_audio":
-        this.#enter(room, "wild_child_choice");
+        this.#enterTimed(room, "wild_child_choice", 30);
         break;
       case "wild_child_close_audio":
         this.#beginNightActions(room);
@@ -408,6 +408,13 @@ export class RoundMachine {
   timeout(room: RoomRecord): void {
     const round = this.#round(room);
     switch (round.phase) {
+      case "wild_child_choice": {
+        const child = [...room.players.values()].find((player) => player.role === "wild_child")!;
+        const targets = [...this.#aliveSeats(room)].filter((seat) => seat !== child.seat);
+        this.submitWildChildChoice(room, child.id, targets[this.randomIndex(targets.length)]!);
+        this.#markActionTimeout(room);
+        break;
+      }
       case "reviver_action": {
         const actionTimedOut = !round.roleActionComplete;
         round.reviverActionSubmitted = true;
@@ -793,6 +800,7 @@ export class RoundMachine {
   #enterTimed(
     room: RoomRecord,
     phase:
+      | "wild_child_choice"
       | "reviver_action"
       | "wolves_action"
       | "witch_action"

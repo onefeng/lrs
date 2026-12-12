@@ -89,6 +89,11 @@ export const useJudgeStore = defineStore("judge", () => {
 
   async function logout(): Promise<void> {
     await apiRequest("/api/v1/auth/logout", { method: "POST" });
+    clearSession();
+  }
+
+  function clearSession() {
+    socket?.removeAllListeners();
     socket?.disconnect();
     socket = null;
     authenticated.value = false;
@@ -105,6 +110,10 @@ export const useJudgeStore = defineStore("judge", () => {
   function connect(): void {
     socket?.disconnect();
     socket = io({ transports: ["websocket", "polling"] });
+    socket.on("session.revoked", clearSession);
+    socket.on("session.principal", ({ kind }) => {
+      if (kind !== "judge") clearSession();
+    });
     socket.on("connect", () => {
       const reconnected = hasConnected;
       hasConnected = true;
@@ -120,6 +129,8 @@ export const useJudgeStore = defineStore("judge", () => {
       connected.value = false;
       audioLeader.value = false;
       audioQueue.setEnabled(false);
+      audioQueue.clearPending();
+      pendingAudioTask.value = null;
       if (wasAudioLeader) {
         reconnectNoticePending = true;
         announce("judge_disconnected.m4a");
@@ -131,7 +142,15 @@ export const useJudgeStore = defineStore("judge", () => {
     });
     socket.on("state.snapshot", (next: JudgeRoomView) => {
       const previous = snapshot.value;
-      snapshot.value = next;
+      snapshot.value = next.status === "closed" ? null : next;
+      if (
+        !next.audioTaskPending ||
+        pendingAudioTask.value?.phaseInstanceId !== next.phaseInstanceId
+      )
+        pendingAudioTask.value = null;
+      if (next.paused !== previous?.paused || next.status === "closed") {
+        audioQueue.setEnabled(audioLeader.value && (next.status === "closed" || !next.paused));
+      }
       audioQueue.retainPhase(next.phaseInstanceId);
       if (previous !== null && audioLeader.value) {
         for (const file of judgeSnapshotNotices(previous, next)) announce(file);
@@ -139,7 +158,7 @@ export const useJudgeStore = defineStore("judge", () => {
     });
     socket.on("audio.leader", (state: { active: boolean }) => {
       audioLeader.value = state.active;
-      audioQueue.setEnabled(state.active);
+      audioQueue.setEnabled(state.active && snapshot.value?.paused !== true);
       if (state.active && pendingAudioTask.value !== null) {
         audioQueue.enqueue(pendingAudioTask.value);
       }
@@ -250,7 +269,7 @@ export const useJudgeStore = defineStore("judge", () => {
       };
       const ack = await emitWithAck(socket, event, command);
       if (!ack.ok) throw new Error(ack.error.message);
-      if (event === "judge.pause") audioQueue.setEnabled(false);
+
       if (event === "judge.resume" && audioLeader.value) {
         audioError.value = "";
         audioQueue.setEnabled(true);

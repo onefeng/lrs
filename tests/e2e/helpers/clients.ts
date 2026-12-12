@@ -16,8 +16,24 @@ export async function loginJudge(page: Page): Promise<void> {
 export async function createRoom(
   page: Page,
   roomId: string,
-  gameModeId: "standard_6" | "wild_child_6" | "standard_7",
+  gameModeId:
+    "standard_5" | "white_wolf_fox_reviver_7" | "standard_6" | "wild_child_6" | "standard_7",
 ): Promise<void> {
+  // The test server owns a single room. Reset it before each independent scenario.
+  const path = "/api/v1/rooms/" + roomId;
+  const previous = await page.request.get(path + "/snapshot");
+  if (previous.ok() && (await previous.json()).data.status !== "closed") {
+    const confirmation = await page.request.post(path + "/confirmation", {
+      data: { action: "close" },
+    });
+    expect(
+      (
+        await page.request.delete(path, {
+          headers: { "x-confirmation-token": (await confirmation.json()).data.token },
+        })
+      ).ok(),
+    ).toBe(true);
+  }
   await page.getByLabel("房间号").fill(roomId);
   await page.getByLabel("游戏模式").selectOption(gameModeId);
   await page.getByRole("button", { name: "创建房间" }).click();

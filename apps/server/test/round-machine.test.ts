@@ -641,3 +641,32 @@ describe("round machine", () => {
     expect([...room.players.values()].every((player) => player.alive && !player.ready)).toBe(true);
   });
 });
+
+it("freezes the wild child deadline and assigns a private non-self model on timeout", () => {
+  const room = createFullWildChildRoom();
+  let now = 0;
+  const machine = new RoundMachine(
+    () => now,
+    () => 0,
+  );
+  const round = machine.start(room);
+  machine.advanceAudio(room);
+  machine.advanceAudio(room);
+  expect(round.phaseDeadlineAt).toBe(30000);
+  now = 10000;
+  machine.pause(room);
+  now = 50000;
+  machine.resume(room);
+  expect(round.phaseDeadlineAt).toBe(70000);
+  now = 70000;
+  machine.timeout(room);
+  const players = [...room.players.values()];
+  const child = players.find((p) => p.role === "wild_child")!;
+  expect(round.wildChildModelSeat).toBe(players.find((p) => p.id !== child.id)!.seat);
+  expect(round.phase).toBe("wild_child_close_audio");
+  expect(round.actionTimeoutAnnouncementPhaseId).toBe(round.phaseInstanceId);
+  for (const p of players)
+    if (p !== child) expect(projectForPlayer(room, p).self.wildChild).toBeNull();
+  machine.advanceAudio(room);
+  expect(round.phase).toBe("wolves_open_audio");
+});

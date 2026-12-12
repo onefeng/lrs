@@ -25,7 +25,6 @@ export class JudgeAudioQueue {
   #playing = false;
   #controller: AbortController | null = null;
   #currentTask: AudioTask | null = null;
-  #keepEnabledAfterAbort = false;
 
   constructor(
     private readonly callbacks: AudioQueueCallbacks,
@@ -69,7 +68,6 @@ export class JudgeAudioQueue {
 
   retainPhase(phaseInstanceId: string | null): void {
     if (this.#currentTask !== null && this.#currentTask.phaseInstanceId !== phaseInstanceId) {
-      this.#keepEnabledAfterAbort = this.#enabled;
       this.#controller?.abort();
     }
     for (let index = this.#queue.length - 1; index >= 0; index -= 1) {
@@ -106,17 +104,15 @@ export class JudgeAudioQueue {
         await this.playClip(clip.file, controller.signal);
         if (clip.pauseAfterMs !== undefined) await this.wait(clip.pauseAfterMs);
       }
+      await this.callbacks.completed(task);
       this.#completedIds.add(task.taskId);
       this.#queuedIds.delete(task.taskId);
-      await this.callbacks.completed(task);
     } catch (error) {
       if (entry.kind === "task") this.#queuedIds.delete(entry.task.taskId);
       if (
         controller.signal.aborted ||
         (error instanceof DOMException && error.name === "AbortError")
       ) {
-        this.#enabled = this.#keepEnabledAfterAbort;
-        this.#keepEnabledAfterAbort = false;
         if (entry.kind === "notice") entry.reject(error);
         return;
       }

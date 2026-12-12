@@ -10,6 +10,7 @@ export const ADMIN_SESSION_COOKIE = "lrs_admin_session";
 type AuthRouteOptions = {
   passwordHash: string;
   sessions: AdminSessionStore;
+  onLogout: (token: string) => void;
 };
 
 function readSessionToken(request: FastifyRequest): string | undefined {
@@ -64,7 +65,9 @@ export async function registerAuthRoutes(
   );
 
   app.post("/api/v1/auth/logout", async (request, reply) => {
-    options.sessions.revoke(readSessionToken(request));
+    const token = readSessionToken(request);
+    options.sessions.revoke(token);
+    if (token !== undefined) options.onLogout(token);
     reply.clearCookie(ADMIN_SESSION_COOKIE, { path: "/" });
     return { ok: true, data: { kind: "anonymous" as const } };
   });

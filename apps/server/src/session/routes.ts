@@ -17,10 +17,6 @@ export async function registerSessionRoutes(
   rooms: RoomRepository,
 ): Promise<void> {
   app.get("/api/v1/session", async (request) => {
-    if (isJudgeRequest(request, sessions)) {
-      return { ok: true, data: { kind: "judge" as const } };
-    }
-
     const token = readBearerToken(request.headers.authorization);
     const match = token === undefined ? null : rooms.findPlayerByToken(token);
     if (match !== null) {
@@ -32,6 +28,10 @@ export async function registerSessionRoutes(
           seat: match.player.seat,
         },
       };
+    }
+
+    if (token === undefined && isJudgeRequest(request, sessions)) {
+      return { ok: true, data: { kind: "judge" as const } };
     }
 
     return { ok: true, data: { kind: "anonymous" as const } };
