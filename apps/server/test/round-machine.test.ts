@@ -14,6 +14,23 @@ function createFullRoom() {
   return room;
 }
 
+function createFullWildChildRoom() {
+  const rooms = new RoomRepository();
+  const room = rooms.create("42", gameConfigSchema.parse({ gameModeId: "wild_child_6" }));
+  for (let index = 0; index < 6; index += 1) rooms.join("42");
+  return room;
+}
+
+function createFullSpecialRoom() {
+  const rooms = new RoomRepository();
+  const room = rooms.create(
+    "42",
+    gameConfigSchema.parse({ gameModeId: "white_wolf_fox_reviver_7" }),
+  );
+  for (let index = 0; index < 7; index += 1) rooms.join("42");
+  return room;
+}
+
 function playerAt(room: RoomRecord, seat: number): PlayerRecord {
   return [...room.players.values()].find((player) => player.seat === seat)!;
 }
@@ -115,6 +132,214 @@ describe("round machine", () => {
     expect(room.round?.publicDeaths).toEqual([target.seat]);
     expect(room.round?.history).toEqual([{ type: "night", night: 1, deaths: [target.seat] }]);
     expect(room.round?.phase).toBe("day_announcement_audio");
+  });
+
+  it("requires the wild child to choose a model and joins wolf actions after the model dies", () => {
+    const room = createFullWildChildRoom();
+    const machine = new RoundMachine(
+      () => 1_000,
+      () => 0,
+    );
+    machine.start(room);
+
+    const players = [...room.players.values()];
+    const wildChild = players.find((player) => player.role === "wild_child")!;
+    const model = players.find((player) => player.role === "villager")!;
+    const other = players.find((player) => player.id !== wildChild.id)!;
+
+    expect(room.round?.phase).toBe("night_begin_audio");
+    machine.advanceAudio(room);
+    expect(room.round?.phase).toBe("wild_child_open_audio");
+    machine.advanceAudio(room);
+    expect(room.round?.phase).toBe("wild_child_choice");
+    expect(projectForPlayer(room, wildChild).self.selectableTargets).toHaveLength(5);
+    expect(projectForPlayer(room, other).self.selectableTargets).toEqual([]);
+    expect(() => machine.submitWildChildChoice(room, wildChild.id, wildChild.seat)).toThrow(
+      "INVALID_TARGET",
+    );
+
+    machine.submitWildChildChoice(room, wildChild.id, model.seat);
+    expect(room.round?.phase).toBe("wild_child_close_audio");
+    expect(projectForPlayer(room, wildChild).self.wildChild).toEqual({
+      modelSeat: model.seat,
+      turned: false,
+    });
+    expect(JSON.stringify(projectForPlayer(room, other))).not.toContain('"modelSeat"');
+
+    model.alive = false;
+    model.deathCauses = ["exile"];
+    expect(projectForPlayer(room, wildChild).self.wildChild?.turned).toBe(true);
+
+    machine.advanceAudio(room);
+    machine.advanceAudio(room);
+    expect(room.round?.phase).toBe("wolves_action");
+    expect(projectForPlayer(room, wildChild).self.selectableTargets).toHaveLength(5);
+
+    const activeWolves = players.filter(
+      (player) => player.alive && (player.role === "wolf" || player.role === "wild_child"),
+    );
+    for (const wolf of activeWolves) machine.submitWolfAction(room, wolf.id, null);
+    expect(room.round?.roleActionComplete).toBe(true);
+  });
+
+  it("recomputes victory after a model dies and the wild child changes camp", () => {
+    const room = createFullWildChildRoom();
+    const machine = new RoundMachine(
+      () => 1_000,
+      () => 0,
+    );
+    machine.start(room);
+
+    const players = [...room.players.values()];
+    const wildChild = players.find((player) => player.role === "wild_child")!;
+    const wolves = players.filter((player) => player.role === "wolf");
+    machine.advanceAudio(room);
+    machine.advanceAudio(room);
+    machine.submitWildChildChoice(room, wildChild.id, wolves[0]!.seat);
+
+    room.round!.phase = "seer_close_audio";
+    room.round!.wolfTarget = wolves[0]!.seat;
+    room.round!.pendingDeaths = [{ seat: wolves[1]!.seat, cause: "witch_poison" }];
+    machine.advanceAudio(room);
+
+    expect(wolves.every((wolf) => !wolf.alive)).toBe(true);
+    expect(projectForPlayer(room, wildChild).self.wildChild?.turned).toBe(true);
+    expect(room.round?.winner).toBeNull();
+    expect(room.status).toBe("playing");
+    expect(room.round?.phase).toBe("day_announcement_audio");
+  });
+
+  it("runs reviver and fox before their dependent night actions and reverses the seer result", () => {
+    const room = createFullSpecialRoom();
+    const machine = new RoundMachine(
+      () => 1_000,
+      () => 0,
+    );
+    machine.start(room);
+    const players = [...room.players.values()];
+    const reviver = players.find((player) => player.role === "reviver")!;
+    const fox = players.find((player) => player.role === "fox")!;
+    const witch = players.find((player) => player.role === "witch")!;
+    const seer = players.find((player) => player.role === "seer")!;
+    const wolves = players.filter(
+      (player) => player.role === "wolf" || player.role === "white_wolf",
+    );
+
+    machine.advanceAudio(room);
+    expect(room.round?.phase).toBe("reviver_open_audio");
+    machine.advanceAudio(room);
+    expect(room.round?.phase).toBe("reviver_action");
+    machine.submitReviverAction(room, reviver.id, null);
+    machine.timeout(room);
+    expect(room.round?.phase).toBe("reviver_close_audio");
+    machine.advanceAudio(room);
+    expect(room.round?.phase).toBe("wolves_open_audio");
+    machine.advanceAudio(room);
+    for (const wolf of wolves) machine.submitWolfAction(room, wolf.id, fox.seat);
+    machine.timeout(room);
+    machine.advanceAudio(room);
+    machine.advanceAudio(room);
+    machine.submitWitchAction(room, witch.id, { type: "none" });
+    machine.timeout(room);
+    machine.advanceAudio(room);
+    expect(room.round?.phase).toBe("fox_open_audio");
+    machine.advanceAudio(room);
+    expect(room.round?.phase).toBe("fox_action");
+    machine.submitFoxAction(room, fox.id, wolves[0]!.seat);
+    machine.timeout(room);
+    expect(room.round?.phase).toBe("fox_close_audio");
+    machine.advanceAudio(room);
+    expect(room.round?.phase).toBe("seer_open_audio");
+    machine.advanceAudio(room);
+    machine.submitSeerAction(room, seer.id, wolves[0]!.seat);
+
+    expect(room.round?.seerResults.get(seer.id)).toBe("good");
+    expect(room.round?.foxSuccessfulReversals).toBe(1);
+    machine.timeout(room);
+    machine.advanceAudio(room);
+    machine.advanceAudio(room);
+    expect(fox.alive).toBe(true);
+    expect(room.round?.history.at(-1)).toEqual({ type: "night", night: 1, deaths: [] });
+  });
+
+  it("revives a dead wolf with skills disabled while preserving its wolf action", () => {
+    const room = createFullSpecialRoom();
+    const machine = new RoundMachine(
+      () => 1_000,
+      () => 0,
+    );
+    machine.start(room);
+    const players = [...room.players.values()];
+    const reviver = players.find((player) => player.role === "reviver")!;
+    const wolf = players.find((player) => player.role === "wolf")!;
+    const whiteWolf = players.find((player) => player.role === "white_wolf")!;
+    wolf.alive = false;
+    wolf.deathCauses = ["exile"];
+
+    machine.advanceAudio(room);
+    machine.advanceAudio(room);
+    machine.submitReviverAction(room, reviver.id, wolf.seat);
+    expect(wolf.alive).toBe(true);
+    expect(wolf.skillsDisabled).toBe(true);
+    expect(room.round?.reviverUsed).toBe(true);
+    expect(room.round?.history.at(-1)).toEqual({
+      type: "revival",
+      night: 1,
+      seat: wolf.seat,
+    });
+    machine.timeout(room);
+    machine.advanceAudio(room);
+    machine.advanceAudio(room);
+    expect(projectForPlayer(room, wolf).self.selectableTargets).toHaveLength(7);
+    machine.submitWolfAction(room, wolf.id, null);
+    machine.submitWolfAction(room, whiteWolf.id, null);
+    expect(room.round?.roleActionComplete).toBe(true);
+  });
+
+  it("lets the white wolf explode without last words and immediately starts the next night", () => {
+    const room = createFullSpecialRoom();
+    const machine = new RoundMachine(
+      () => 1_000,
+      () => 0,
+    );
+    machine.start(room);
+    const players = [...room.players.values()];
+    const whiteWolf = players.find((player) => player.role === "white_wolf")!;
+    const target = players.find((player) => player.role === "villager")!;
+    room.round!.phase = "day_speech";
+
+    machine.submitWhiteWolfExplosion(room, whiteWolf.id, target.seat);
+
+    expect(whiteWolf.alive).toBe(false);
+    expect(target.alive).toBe(false);
+    expect(room.round?.nightNumber).toBe(2);
+    expect(room.round?.phase).toBe("night_begin_audio");
+    expect(room.round?.history.at(-1)).toEqual({
+      type: "white_wolf",
+      day: 1,
+      whiteWolf: whiteWolf.seat,
+      target: target.seat,
+    });
+  });
+
+  it("awards the living fox the sole win after a successful reversal", () => {
+    const room = createFullSpecialRoom();
+    const machine = new RoundMachine(
+      () => 1_000,
+      () => 0,
+    );
+    machine.start(room);
+    const players = [...room.players.values()];
+    const wolf = players.find((player) => player.role === "wolf")!;
+    const whiteWolf = players.find((player) => player.role === "white_wolf")!;
+    room.round!.foxSuccessfulReversals = 1;
+    room.round!.phase = "day_speech";
+
+    machine.submitWhiteWolfExplosion(room, whiteWolf.id, wolf.seat);
+
+    expect(room.status).toBe("round_ended");
+    expect(room.round?.phase).toBe("round_ended");
+    expect(room.round?.winner).toBe("fox");
   });
 
   it("skips first-night last words whenever poison is among the death causes", () => {

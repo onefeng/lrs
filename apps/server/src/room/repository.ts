@@ -22,6 +22,7 @@ export type PlayerRecord = {
   ready: boolean;
   role: Role | null;
   alive: boolean;
+  skillsDisabled: boolean;
   deathCauses: DeathCause[];
 };
 
@@ -119,6 +120,7 @@ export class RoomRepository {
       ready: false,
       role: null,
       alive: true,
+      skillsDisabled: false,
       deathCauses: [],
     };
     room.players.set(player.id, player);

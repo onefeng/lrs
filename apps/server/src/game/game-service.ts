@@ -171,6 +171,18 @@ export class GameService {
           case "remark":
             this.rooms.updatePlayerRemark(room.roomId, playerId, action.remark);
             break;
+          case "wild_child":
+            this.machine.submitWildChildChoice(room, playerId, action.target);
+            break;
+          case "fox":
+            this.machine.submitFoxAction(room, playerId, action.target);
+            break;
+          case "reviver":
+            this.machine.submitReviverAction(room, playerId, action.target);
+            break;
+          case "white_wolf":
+            this.machine.submitWhiteWolfExplosion(room, playerId, action.target);
+            break;
           case "wolf":
             this.machine.submitWolfAction(room, playerId, action.target);
             break;

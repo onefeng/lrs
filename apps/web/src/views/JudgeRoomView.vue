@@ -19,6 +19,8 @@ const config = reactive({
   wolvesActionSeconds: 60,
   witchActionSeconds: 60,
   seerActionSeconds: 60,
+  foxActionSeconds: 60,
+  reviverActionSeconds: 60,
   hunterActionSeconds: 30,
   speechSeconds: 120,
   voteSeconds: 30,
@@ -46,6 +48,8 @@ watch(
     config.wolvesActionSeconds = room.config.wolvesActionSeconds;
     config.witchActionSeconds = room.config.witchActionSeconds;
     config.seerActionSeconds = room.config.seerActionSeconds;
+    config.foxActionSeconds = room.config.foxActionSeconds;
+    config.reviverActionSeconds = room.config.reviverActionSeconds;
     config.hunterActionSeconds = room.config.hunterActionSeconds;
     config.speechSeconds = room.config.speechSeconds;
     config.voteSeconds = room.config.voteSeconds;
@@ -239,6 +243,14 @@ async function logout(): Promise<void> {
         <label class="field compact-field">
           <span>预言家行动（秒）</span>
           <input v-model.number="config.seerActionSeconds" type="number" min="5" max="600" />
+        </label>
+        <label class="field compact-field">
+          <span>狐狸行动（秒）</span>
+          <input v-model.number="config.foxActionSeconds" type="number" min="5" max="600" />
+        </label>
+        <label class="field compact-field">
+          <span>复生者行动（秒）</span>
+          <input v-model.number="config.reviverActionSeconds" type="number" min="5" max="600" />
         </label>
         <label class="field compact-field">
           <span>猎人行动（秒）</span>
@@ -444,6 +456,19 @@ async function logout(): Promise<void> {
               <label class="field compact-field">
                 <span>预言家行动（秒）</span>
                 <input v-model.number="config.seerActionSeconds" type="number" min="5" max="600" />
+              </label>
+              <label class="field compact-field">
+                <span>狐狸行动（秒）</span>
+                <input v-model.number="config.foxActionSeconds" type="number" min="5" max="600" />
+              </label>
+              <label class="field compact-field">
+                <span>复生者行动（秒）</span>
+                <input
+                  v-model.number="config.reviverActionSeconds"
+                  type="number"
+                  min="5"
+                  max="600"
+                />
               </label>
               <label class="field compact-field">
                 <span>猎人行动（秒）</span>

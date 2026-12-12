@@ -38,7 +38,21 @@ export type VoteHistoryEntry = {
     | { kind: "no_exile" };
 };
 
-export type GameHistoryEntry = NightHistoryEntry | VoteHistoryEntry;
+export type RevivalHistoryEntry = {
+  type: "revival";
+  night: number;
+  seat: SeatNumber;
+};
+
+export type WhiteWolfHistoryEntry = {
+  type: "white_wolf";
+  day: number;
+  whiteWolf: SeatNumber;
+  target: SeatNumber;
+};
+
+export type GameHistoryEntry =
+  NightHistoryEntry | VoteHistoryEntry | RevivalHistoryEntry | WhiteWolfHistoryEntry;
 
 export type JudgeRoomView = PublicRoomView & {
   phase: string | null;
@@ -64,10 +78,26 @@ export type PlayerRoomView = PublicRoomView & {
     ready: boolean;
     role: Role | null;
     alive: boolean;
+    skillsDisabled: boolean;
     actionSubmitted: boolean;
     selectedTarget: SeatNumber | null;
     selectableTargets: SeatNumber[];
     seerResult: Camp | null;
+    wildChild: {
+      modelSeat: SeatNumber | null;
+      turned: boolean;
+    } | null;
+    fox: {
+      successfulReversals: number;
+      canReverse: boolean;
+    } | null;
+    reviver: {
+      available: boolean;
+    } | null;
+    whiteWolf: {
+      canExplode: boolean;
+      targets: SeatNumber[];
+    } | null;
     witch: {
       antidoteAvailable: boolean;
       poisonAvailable: boolean;

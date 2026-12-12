@@ -12,6 +12,13 @@ export type RoundState = {
   remainingMsWhenPaused: number | null;
   roleActionComplete: boolean;
   actionTimeoutAnnouncementPhaseId: string | null;
+  wildChildModelSeat: SeatNumber | null;
+  foxActionSubmitted: boolean;
+  foxTarget: SeatNumber | null;
+  foxSuccessfulReversals: number;
+  reviverActionSubmitted: boolean;
+  reviverTarget: SeatNumber | null;
+  reviverUsed: boolean;
   wolfVotes: Map<string, SeatNumber | null>;
   wolfTarget: SeatNumber | null;
   wolfAttackPrevented: boolean;

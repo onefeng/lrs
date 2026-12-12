@@ -1,10 +1,12 @@
-import type { Role, SeatNumber } from "@lrs/protocol";
+import type { Camp, Role, SeatNumber } from "@lrs/protocol";
 
-export type DeathCause = "wolf_attack" | "witch_poison" | "exile" | "hunter_shot";
+export type DeathCause =
+  "wolf_attack" | "witch_poison" | "exile" | "hunter_shot" | "white_wolf_explosion";
 
 export type GamePlayer = {
   seat: SeatNumber;
   role: Role;
+  camp: Camp;
   alive: boolean;
   deathCauses: DeathCause[];
 };

@@ -21,6 +21,33 @@ function startedRoom() {
   return room;
 }
 
+function startedWildChildRoom() {
+  const rooms = new RoomRepository();
+  const room = rooms.create("42", gameConfigSchema.parse({ gameModeId: "wild_child_6" }));
+  for (let index = 0; index < 6; index += 1) rooms.join("42");
+  const machine = new RoundMachine(
+    () => 1_000,
+    () => 0,
+  );
+  machine.start(room);
+  return { room, machine };
+}
+
+function startedSpecialRoom() {
+  const rooms = new RoomRepository();
+  const room = rooms.create(
+    "42",
+    gameConfigSchema.parse({ gameModeId: "white_wolf_fox_reviver_7" }),
+  );
+  for (let index = 0; index < 7; index += 1) rooms.join("42");
+  const machine = new RoundMachine(
+    () => 1_000,
+    () => 0,
+  );
+  machine.start(room);
+  return { room, machine };
+}
+
 describe("audio manifest and task builder", () => {
   it("contains unique, protocol-safe asset names", () => {
     expect(new Set(audioAssetManifest).size).toBe(audioAssetManifest.length);
@@ -63,6 +90,56 @@ describe("audio manifest and task builder", () => {
       { file: "night_begin.m4a" },
       { file: "night_begin.m4a" },
     ]);
+  });
+
+  it("plays the wild child opening and closing prompts only before the first wolf phase", () => {
+    const { room, machine } = startedWildChildRoom();
+    machine.advanceAudio(room);
+    expect(room.round?.phase).toBe("wild_child_open_audio");
+    expect(buildAudioTask(room, 2)?.clips).toEqual([
+      { file: "wild_child_open.m4a" },
+      { file: "wild_child_action.m4a" },
+    ]);
+
+    machine.advanceAudio(room);
+    const wildChild = [...room.players.values()].find((player) => player.role === "wild_child")!;
+    const model = [...room.players.values()].find((player) => player.id !== wildChild.id)!;
+    machine.submitWildChildChoice(room, wildChild.id, model.seat);
+    expect(buildAudioTask(room, 3)?.clips).toEqual([{ file: "wild_child_close.m4a" }]);
+
+    machine.advanceAudio(room);
+    expect(room.round?.phase).toBe("wolves_open_audio");
+    room.round!.nightNumber = 2;
+    room.round!.phase = "night_begin_audio";
+    machine.advanceAudio(room);
+    expect(room.round?.phase).toBe("wolves_open_audio");
+  });
+
+  it("plays reviver and fox opening and closing prompts", () => {
+    const { room, machine } = startedSpecialRoom();
+    machine.advanceAudio(room);
+    expect(room.round?.phase).toBe("reviver_open_audio");
+    expect(buildAudioTask(room, 2)?.clips).toEqual([
+      { file: "reviver_open.m4a" },
+      { file: "reviver_action.m4a" },
+    ]);
+    room.round!.phase = "reviver_close_audio";
+    expect(buildAudioTask(room, 3)?.clips).toEqual([{ file: "reviver_close.m4a" }]);
+
+    room.round!.phase = "fox_open_audio";
+    expect(buildAudioTask(room, 4)?.clips).toEqual([
+      { file: "fox_open.m4a" },
+      { file: "fox_action.m4a" },
+    ]);
+    room.round!.phase = "fox_close_audio";
+    expect(buildAudioTask(room, 5)?.clips).toEqual([{ file: "fox_close.m4a" }]);
+  });
+
+  it("announces the fox independent victory", () => {
+    const { room } = startedSpecialRoom();
+    room.round!.phase = "round_ended";
+    room.round!.winner = "fox";
+    expect(buildAudioTask(room, 6)?.clips).toEqual([{ file: "win_fox.m4a" }]);
   });
 
   it("composes public death announcements from number clips", () => {

@@ -19,6 +19,8 @@ describe("protocol schemas", () => {
       wolvesActionSeconds: 60,
       witchActionSeconds: 60,
       seerActionSeconds: 60,
+      foxActionSeconds: 60,
+      reviverActionSeconds: 60,
       hunterActionSeconds: 30,
       speechSeconds: 120,
       voteSeconds: 30,
@@ -32,6 +34,22 @@ describe("protocol schemas", () => {
     expect(playerActionPayloadSchema.parse({ type: "wolf", target: null })).toEqual({
       type: "wolf",
       target: null,
+    });
+    expect(playerActionPayloadSchema.parse({ type: "wild_child", target: 2 })).toEqual({
+      type: "wild_child",
+      target: 2,
+    });
+    expect(playerActionPayloadSchema.parse({ type: "fox", target: null })).toEqual({
+      type: "fox",
+      target: null,
+    });
+    expect(playerActionPayloadSchema.parse({ type: "reviver", target: 2 })).toEqual({
+      type: "reviver",
+      target: 2,
+    });
+    expect(playerActionPayloadSchema.parse({ type: "white_wolf", target: 2 })).toEqual({
+      type: "white_wolf",
+      target: 2,
     });
     expect(() =>
       playerActionPayloadSchema.parse({ type: "witch", action: { type: "poison", target: 9 } }),

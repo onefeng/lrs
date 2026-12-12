@@ -23,19 +23,28 @@ export const roleSchema = z.enum(ROLE_IDS);
 
 export const gameModeIdSchema = z.enum(GAME_MODE_IDS);
 
-export const campSchema = z.enum(["wolves", "good"]);
+export const campSchema = z.enum(["wolves", "good", "fox"]);
 export type Camp = z.infer<typeof campSchema>;
 
 export const gamePhaseSchema = z.enum([
   "waiting_for_players",
   "dealing",
+  "wild_child_open_audio",
+  "wild_child_choice",
+  "wild_child_close_audio",
   "night_begin_audio",
+  "reviver_open_audio",
+  "reviver_action",
+  "reviver_close_audio",
   "wolves_open_audio",
   "wolves_action",
   "wolves_close_audio",
   "witch_open_audio",
   "witch_action",
   "witch_close_audio",
+  "fox_open_audio",
+  "fox_action",
+  "fox_close_audio",
   "seer_open_audio",
   "seer_action",
   "seer_result_audio",
@@ -67,6 +76,8 @@ export const gameConfigSchema = z.object({
   wolvesActionSeconds: z.number().int().positive().default(60),
   witchActionSeconds: z.number().int().positive().default(60),
   seerActionSeconds: z.number().int().positive().default(60),
+  foxActionSeconds: z.number().int().positive().default(60),
+  reviverActionSeconds: z.number().int().positive().default(60),
   hunterActionSeconds: z.number().int().positive().default(30),
   speechSeconds: z.number().int().positive().default(120),
   voteSeconds: z.number().int().positive().default(30),

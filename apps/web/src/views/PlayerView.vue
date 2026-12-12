@@ -155,6 +155,48 @@ async function leave(): Promise<void> {
         :role="state.self.role"
       />
 
+      <section
+        v-if="state.self.skillsDisabled && state.status !== 'round_ended'"
+        class="card player-card result-card"
+      >
+        <p class="eyebrow">复活状态</p>
+        <h2>你的角色技能已失效</h2>
+        <p class="muted">你仍可正常发言和投票；狼人阵营仍可参与夜间杀人。</p>
+      </section>
+
+      <section
+        v-if="state.self.fox !== null && state.status !== 'round_ended'"
+        class="card player-card result-card"
+      >
+        <p class="eyebrow">狐狸状态</p>
+        <h2>已成功反转 {{ state.self.fox.successfulReversals }} 次查验</h2>
+        <p v-if="state.self.fox.canReverse" class="muted">
+          你免疫普通狼刀，预言家通常会查验为好人。存活至阵营结算且至少成功反转一次即可独立获胜。
+        </p>
+        <p v-else class="muted">
+          复活后反转与狼刀免疫均已失效；此前成功反转的次数仍保留，并可用于独立胜利判定。
+        </p>
+      </section>
+
+      <section
+        v-if="
+          state.self.wildChild !== null &&
+          state.self.wildChild.modelSeat !== null &&
+          state.status !== 'round_ended'
+        "
+        class="card player-card result-card"
+      >
+        <p class="eyebrow">野孩子状态</p>
+        <h2>榜样：{{ seatLabel(state.self.wildChild.modelSeat!) }}</h2>
+        <p :class="state.self.wildChild?.turned ? 'death-notice' : 'muted'">
+          {{
+            state.self.wildChild?.turned
+              ? "榜样已经死亡，你已转变为狼人阵营，并可参与夜间杀人。"
+              : "你当前属于好人阵营；榜样死亡后将转变为狼人阵营。"
+          }}
+        </p>
+      </section>
+
       <section class="card player-card phase-summary">
         <p class="eyebrow">当前流程</p>
         <h2>{{ phaseLabel(state.phase) }}</h2>
@@ -167,7 +209,86 @@ async function leave(): Promise<void> {
       </section>
 
       <section
-        v-if="state.phase === 'wolves_action' && state.self.role === 'wolf' && state.self.alive"
+        v-if="state.phase === 'wild_child_choice' && state.self.role === 'wild_child'"
+        class="card player-card action-card"
+      >
+        <p class="eyebrow">野孩子行动</p>
+        <h2>选择一名玩家作为榜样</h2>
+        <p class="muted">榜样死亡后，你将转变为狼人阵营。选择后不能修改。</p>
+        <div class="target-grid">
+          <button
+            v-for="seat in state.self.selectableTargets"
+            :key="seat"
+            class="target-button"
+            :class="{ selected: selectedTarget === seat }"
+            type="button"
+            :disabled="player.submitting"
+            @click="chooseTarget(seat)"
+          >
+            {{ seatLabel(seat) }}
+          </button>
+        </div>
+        <button
+          class="primary-button full-button"
+          type="button"
+          :disabled="selectedTarget === null || player.submitting || !player.connected"
+          @click="submit({ type: 'wild_child', target: selectedTarget! })"
+        >
+          确认榜样
+        </button>
+      </section>
+
+      <section
+        v-if="
+          state.phase === 'reviver_action' &&
+          state.self.role === 'reviver' &&
+          state.self.reviver?.available &&
+          state.self.alive &&
+          !state.self.skillsDisabled
+        "
+        class="card player-card action-card"
+      >
+        <p class="eyebrow">复生者行动</p>
+        <h2>是否复活一名已死亡玩家？</h2>
+        <p class="muted">全局限一次。复活者失去角色技能，但仍可投票；狼人仍可参与狼刀。</p>
+        <div class="target-grid">
+          <button
+            v-for="seat in state.self.selectableTargets"
+            :key="seat"
+            class="target-button"
+            :class="{ selected: targetChosen && selectedTarget === seat }"
+            type="button"
+            :disabled="state.self.actionSubmitted || player.submitting"
+            @click="chooseTarget(seat)"
+          >
+            {{ seatLabel(seat) }}
+          </button>
+          <button
+            class="target-button special"
+            :class="{ selected: targetChosen && selectedTarget === null }"
+            type="button"
+            :disabled="state.self.actionSubmitted || player.submitting"
+            @click="chooseTarget(null)"
+          >
+            本夜不复活
+          </button>
+        </div>
+        <button
+          class="primary-button full-button"
+          type="button"
+          :disabled="!targetChosen || state.self.actionSubmitted || player.submitting"
+          @click="submit({ type: 'reviver', target: selectedTarget })"
+        >
+          {{ state.self.actionSubmitted ? "已提交" : "确认选择" }}
+        </button>
+      </section>
+
+      <section
+        v-if="
+          state.phase === 'wolves_action' &&
+          state.self.alive &&
+          state.self.selectableTargets.length > 0
+        "
         class="card player-card action-card"
       >
         <p class="eyebrow">狼人行动</p>
@@ -207,7 +328,56 @@ async function leave(): Promise<void> {
       </section>
 
       <section
-        v-if="state.phase === 'witch_action' && state.self.role === 'witch' && state.self.alive"
+        v-if="
+          state.phase === 'fox_action' &&
+          state.self.role === 'fox' &&
+          state.self.alive &&
+          !state.self.skillsDisabled
+        "
+        class="card player-card action-card"
+      >
+        <p class="eyebrow">狐狸行动</p>
+        <h2>选择本夜要反转查验结果的玩家</h2>
+        <p class="muted">可选择自己，也可不反转。只有预言家本夜恰好查验该目标才算成功。</p>
+        <div class="target-grid">
+          <button
+            v-for="seat in state.self.selectableTargets"
+            :key="seat"
+            class="target-button"
+            :class="{ selected: targetChosen && selectedTarget === seat }"
+            type="button"
+            :disabled="state.self.actionSubmitted || player.submitting"
+            @click="chooseTarget(seat)"
+          >
+            {{ seatLabel(seat) }}
+          </button>
+          <button
+            class="target-button special"
+            :class="{ selected: targetChosen && selectedTarget === null }"
+            type="button"
+            :disabled="state.self.actionSubmitted || player.submitting"
+            @click="chooseTarget(null)"
+          >
+            不反转
+          </button>
+        </div>
+        <button
+          class="primary-button full-button"
+          type="button"
+          :disabled="!targetChosen || state.self.actionSubmitted || player.submitting"
+          @click="submit({ type: 'fox', target: selectedTarget })"
+        >
+          {{ state.self.actionSubmitted ? "已提交" : "确认选择" }}
+        </button>
+      </section>
+
+      <section
+        v-if="
+          state.phase === 'witch_action' &&
+          state.self.role === 'witch' &&
+          state.self.alive &&
+          !state.self.skillsDisabled
+        "
         class="card player-card action-card"
       >
         <p class="eyebrow">女巫行动</p>
@@ -303,6 +473,7 @@ async function leave(): Promise<void> {
           state.phase === 'seer_action' &&
           state.self.role === 'seer' &&
           state.self.alive &&
+          !state.self.skillsDisabled &&
           !state.self.seerResult
         "
         class="card player-card action-card"
@@ -358,6 +529,33 @@ async function leave(): Promise<void> {
           @click="submit({ type: 'finish_speech' })"
         >
           结束发言
+        </button>
+      </section>
+
+      <section v-if="state.self.whiteWolf?.canExplode" class="card player-card action-card">
+        <p class="eyebrow">白狼王技能</p>
+        <h2>自爆并带走一名玩家</h2>
+        <p class="muted">确认后你与目标立即死亡，不留遗言，并直接进入夜晚。</p>
+        <div class="target-grid">
+          <button
+            v-for="seat in state.self.whiteWolf.targets"
+            :key="seat"
+            class="target-button"
+            :class="{ selected: selectedTarget === seat }"
+            type="button"
+            :disabled="player.submitting"
+            @click="chooseTarget(seat)"
+          >
+            {{ seatLabel(seat) }}
+          </button>
+        </div>
+        <button
+          class="danger-button full-button"
+          type="button"
+          :disabled="selectedTarget === null || player.submitting"
+          @click="submit({ type: 'white_wolf', target: selectedTarget! })"
+        >
+          确认自爆
         </button>
       </section>
 

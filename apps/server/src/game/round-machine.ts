@@ -49,6 +49,7 @@ export class RoundMachine {
     for (const player of players) {
       player.role = roles.get(player.seat) ?? null;
       player.alive = true;
+      player.skillsDisabled = false;
       player.deathCauses = [];
       player.ready = false;
     }
@@ -65,6 +66,13 @@ export class RoundMachine {
       remainingMsWhenPaused: null,
       roleActionComplete: false,
       actionTimeoutAnnouncementPhaseId: null,
+      wildChildModelSeat: null,
+      foxActionSubmitted: false,
+      foxTarget: null,
+      foxSuccessfulReversals: 0,
+      reviverActionSubmitted: false,
+      reviverTarget: null,
+      reviverUsed: false,
       wolfVotes: new Map(),
       wolfTarget: null,
       wolfAttackPrevented: false,
@@ -97,10 +105,43 @@ export class RoundMachine {
     return round;
   }
 
+  submitWildChildChoice(room: RoomRecord, playerId: string, target: SeatNumber): void {
+    const round = this.#requirePhase(room, "wild_child_choice");
+    const player = this.#activeRolePlayer(room, playerId, "wild_child");
+    if (round.wildChildModelSeat !== null) {
+      throw new RoundMachineError("ACTION_ALREADY_SUBMITTED");
+    }
+    if (target === player.seat || !this.#aliveSeats(room).has(target)) {
+      throw new RoundMachineError("INVALID_TARGET");
+    }
+    round.wildChildModelSeat = target;
+    this.#enter(room, "wild_child_close_audio");
+  }
+
   advanceAudio(room: RoomRecord): void {
     const round = this.#round(room);
     switch (round.phase) {
       case "night_begin_audio":
+        if (
+          round.nightNumber === 1 &&
+          round.wildChildModelSeat === null &&
+          this.#hasWildChild(room)
+        ) {
+          this.#enter(room, "wild_child_open_audio");
+        } else {
+          this.#beginNightActions(room);
+        }
+        break;
+      case "wild_child_open_audio":
+        this.#enter(room, "wild_child_choice");
+        break;
+      case "wild_child_close_audio":
+        this.#beginNightActions(room);
+        break;
+      case "reviver_open_audio":
+        this.#enterRoleAction(room, "reviver_action", room.config.reviverActionSeconds, "reviver");
+        break;
+      case "reviver_close_audio":
         this.#enter(room, "wolves_open_audio");
         break;
       case "wolves_open_audio":
@@ -113,6 +154,16 @@ export class RoundMachine {
         this.#enterRoleAction(room, "witch_action", room.config.witchActionSeconds, "witch");
         break;
       case "witch_close_audio":
+        if (this.#hasRole(room, "fox")) {
+          this.#enter(room, "fox_open_audio");
+        } else {
+          this.#enter(room, "seer_open_audio");
+        }
+        break;
+      case "fox_open_audio":
+        this.#enterRoleAction(room, "fox_action", room.config.foxActionSeconds, "fox");
+        break;
+      case "fox_close_audio":
         this.#enter(room, "seer_open_audio");
         break;
       case "seer_open_audio":
@@ -160,18 +211,82 @@ export class RoundMachine {
 
   submitWolfAction(room: RoomRecord, playerId: string, target: SeatNumber | null): void {
     const round = this.#requirePhase(room, "wolves_action");
-    const player = this.#activeRolePlayer(room, playerId, "wolf");
+    const player = this.#activeWolfPlayer(room, playerId);
     if (round.wolfVotes.has(player.id)) throw new RoundMachineError("ACTION_ALREADY_SUBMITTED");
     if (target !== null && !this.#aliveSeats(room).has(target)) {
       throw new RoundMachineError("INVALID_TARGET");
     }
     round.wolfVotes.set(player.id, target);
     room.version += 1;
-    const aliveWolves = [...room.players.values()].filter(
-      (candidate) => candidate.alive && candidate.role === "wolf",
+    const aliveWolves = [...room.players.values()].filter((candidate) =>
+      this.#isActiveWolf(room, candidate),
     );
     if (aliveWolves.every((wolf) => round.wolfVotes.has(wolf.id))) {
       this.#scheduleRoleCompletion(room);
+    }
+  }
+
+  submitReviverAction(room: RoomRecord, playerId: string, target: SeatNumber | null): void {
+    const round = this.#requirePhase(room, "reviver_action");
+    this.#activeRolePlayer(room, playerId, "reviver");
+    if (round.reviverActionSubmitted) throw new RoundMachineError("ACTION_ALREADY_SUBMITTED");
+    if (round.reviverUsed) throw new RoundMachineError("FORBIDDEN_ACTION");
+    if (target !== null) {
+      const revived = this.#playerBySeat(room, target);
+      if (revived.alive) throw new RoundMachineError("INVALID_TARGET");
+      revived.alive = true;
+      revived.skillsDisabled = true;
+      revived.deathCauses = [];
+      round.reviverUsed = true;
+      round.reviverTarget = target;
+      round.history.push({ type: "revival", night: round.nightNumber, seat: target });
+    }
+    round.reviverActionSubmitted = true;
+    room.version += 1;
+    this.#scheduleRoleCompletion(room);
+  }
+
+  submitFoxAction(room: RoomRecord, playerId: string, target: SeatNumber | null): void {
+    const round = this.#requirePhase(room, "fox_action");
+    this.#activeRolePlayer(room, playerId, "fox");
+    if (round.foxActionSubmitted) throw new RoundMachineError("ACTION_ALREADY_SUBMITTED");
+    if (target !== null && !this.#aliveSeats(room).has(target)) {
+      throw new RoundMachineError("INVALID_TARGET");
+    }
+    round.foxTarget = target;
+    round.foxActionSubmitted = true;
+    room.version += 1;
+    this.#scheduleRoleCompletion(room);
+  }
+
+  submitWhiteWolfExplosion(room: RoomRecord, playerId: string, target: SeatNumber): void {
+    const round = this.#round(room);
+    if (!["day_speech", "tie_speech", "vote_round_1", "vote_round_2"].includes(round.phase)) {
+      throw new RoundMachineError("INVALID_PHASE");
+    }
+    const whiteWolf = this.#activeRolePlayer(room, playerId, "white_wolf");
+    if (target === whiteWolf.seat || !this.#aliveSeats(room).has(target)) {
+      throw new RoundMachineError("INVALID_TARGET");
+    }
+    const settled = applyDeaths(this.#gamePlayers(room), [
+      { seat: whiteWolf.seat, cause: "white_wolf_explosion" },
+      { seat: target, cause: "white_wolf_explosion" },
+    ]);
+    this.#applyPlayerStates(room, settled.players);
+    round.publicDeaths.push(...settled.newlyDead);
+    round.latestDeaths = settled.newlyDead;
+    round.history.push({
+      type: "white_wolf",
+      day: round.nightNumber,
+      whiteWolf: whiteWolf.seat,
+      target,
+    });
+    round.winner = this.#resolveWinner(room);
+    if (round.winner !== null) {
+      room.status = "round_ended";
+      this.#enter(room, "round_ended");
+    } else {
+      this.#startNextNight(room);
     }
   }
 
@@ -205,7 +320,11 @@ export class RoundMachine {
     const player = this.#activeRolePlayer(room, playerId, "seer");
     if (round.seerTarget !== null) throw new RoundMachineError("ACTION_ALREADY_SUBMITTED");
     try {
-      const result = inspectPlayer(player.seat, target, this.#gamePlayers(room));
+      let result = inspectPlayer(player.seat, target, this.#gamePlayers(room));
+      if (round.foxActionSubmitted && round.foxTarget === target) {
+        result = result === "wolves" ? "good" : "wolves";
+        round.foxSuccessfulReversals += 1;
+      }
       round.seerTarget = target;
       round.seerResults.set(player.id, result);
     } catch {
@@ -260,7 +379,8 @@ export class RoundMachine {
     if (
       player === undefined ||
       player.seat !== round.hunterQueue[0] ||
-      !canHunterShoot(this.#toGamePlayer(player))
+      player.skillsDisabled ||
+      !canHunterShoot(this.#toGamePlayer(room, player))
     ) {
       throw new RoundMachineError("FORBIDDEN_ACTION");
     }
@@ -284,6 +404,13 @@ export class RoundMachine {
   timeout(room: RoomRecord): void {
     const round = this.#round(room);
     switch (round.phase) {
+      case "reviver_action": {
+        const actionTimedOut = !round.roleActionComplete;
+        round.reviverActionSubmitted = true;
+        this.#enter(room, "reviver_close_audio");
+        if (actionTimedOut) this.#markActionTimeout(room);
+        break;
+      }
       case "wolves_action": {
         const actionTimedOut = !round.roleActionComplete;
         this.#finishWolfPhase(room);
@@ -294,6 +421,16 @@ export class RoundMachine {
         const actionTimedOut = !round.roleActionComplete;
         if (!round.roleActionComplete) round.witchAction = { type: "none" };
         this.#enter(room, "witch_close_audio");
+        if (actionTimedOut) this.#markActionTimeout(room);
+        break;
+      }
+      case "fox_action": {
+        const actionTimedOut = !round.roleActionComplete;
+        if (actionTimedOut) {
+          round.foxActionSubmitted = true;
+          round.foxTarget = null;
+        }
+        this.#enter(room, "fox_close_audio");
         if (actionTimedOut) this.#markActionTimeout(room);
         break;
       }
@@ -348,8 +485,8 @@ export class RoundMachine {
 
   #finishWolfPhase(room: RoomRecord): void {
     const round = this.#round(room);
-    const aliveWolves = [...room.players.values()].filter(
-      (player) => player.alive && player.role === "wolf",
+    const aliveWolves = [...room.players.values()].filter((player) =>
+      this.#isActiveWolf(room, player),
     );
     round.wolfTarget = resolveWolfVotes(
       aliveWolves.map((wolf) => round.wolfVotes.get(wolf.id) ?? null),
@@ -364,7 +501,7 @@ export class RoundMachine {
 
   #enterRoleAction(
     room: RoomRecord,
-    phase: "wolves_action" | "witch_action" | "seer_action",
+    phase: "reviver_action" | "wolves_action" | "witch_action" | "fox_action" | "seer_action",
     seconds: number,
     role: PlayerRecord["role"],
   ): void {
@@ -372,8 +509,13 @@ export class RoundMachine {
     round.roleActionComplete = false;
     round.actionTimeoutAnnouncementPhaseId = null;
     this.#enterTimed(room, phase, seconds);
-    const hasActiveRole = [...room.players.values()].some(
-      (player) => player.alive && player.role === role,
+    const hasActiveRole = [...room.players.values()].some((player) =>
+      role === "wolf"
+        ? this.#isActiveWolf(room, player)
+        : player.alive &&
+          !player.skillsDisabled &&
+          player.role === role &&
+          (role !== "reviver" || !round.reviverUsed),
     );
     if (!hasActiveRole) this.#scheduleRoleCompletion(room);
   }
@@ -390,7 +532,10 @@ export class RoundMachine {
     const round = this.#round(room);
     const deaths = [...round.pendingDeaths];
     if (round.wolfTarget !== null && !round.wolfAttackPrevented) {
-      deaths.push({ seat: round.wolfTarget, cause: "wolf_attack" });
+      const target = this.#playerBySeat(room, round.wolfTarget);
+      if (!(target.role === "fox" && !target.skillsDisabled)) {
+        deaths.push({ seat: round.wolfTarget, cause: "wolf_attack" });
+      }
     }
     const settled = applyDeaths(this.#gamePlayers(room), deaths);
     for (const state of settled.players) {
@@ -406,7 +551,7 @@ export class RoundMachine {
     });
     round.latestDeaths = settled.newlyDead;
     round.pendingDeaths = [];
-    round.winner = determineWinner(settled.players);
+    round.winner = this.#resolveWinner(room);
     if (round.winner !== null) {
       room.status = "round_ended";
       this.#enter(room, "round_ended");
@@ -432,9 +577,10 @@ export class RoundMachine {
       });
     });
     round.hunterQueue = [
-      ...deaths.filter((seat) =>
-        canHunterShoot(this.#toGamePlayer(this.#playerBySeat(room, seat))),
-      ),
+      ...deaths.filter((seat) => {
+        const player = this.#playerBySeat(room, seat);
+        return !player.skillsDisabled && canHunterShoot(this.#toGamePlayer(room, player));
+      }),
       ...carryHunters,
     ];
     if (round.lastWordsQueue.length > 0) {
@@ -559,7 +705,7 @@ export class RoundMachine {
     round.exiledSeat = seat;
     round.publicDeaths.push(...settled.newlyDead);
     round.latestDeaths = settled.newlyDead;
-    round.winner = determineWinner(settled.players);
+    round.winner = this.#resolveWinner(room);
     this.#enter(room, "exile_settlement");
   }
 
@@ -574,7 +720,7 @@ export class RoundMachine {
     this.#applyPlayerStates(room, settled.players);
     round.publicDeaths.push(...settled.newlyDead);
     round.latestDeaths = settled.newlyDead;
-    round.winner = determineWinner(settled.players);
+    round.winner = this.#resolveWinner(room);
     this.#enter(room, "hunter_result_audio");
   }
 
@@ -582,6 +728,10 @@ export class RoundMachine {
     const round = this.#round(room);
     round.nightNumber += 1;
     round.roleActionComplete = false;
+    round.foxActionSubmitted = false;
+    round.foxTarget = null;
+    round.reviverActionSubmitted = false;
+    round.reviverTarget = null;
     round.wolfVotes = new Map();
     round.wolfTarget = null;
     round.wolfAttackPrevented = false;
@@ -616,7 +766,13 @@ export class RoundMachine {
     round.phaseInstanceId = randomUUID();
     round.phaseStartedAt = this.now();
     round.phaseDeadlineAt = null;
-    if (phase !== "wolves_action" && phase !== "witch_action" && phase !== "seer_action") {
+    if (
+      phase !== "reviver_action" &&
+      phase !== "wolves_action" &&
+      phase !== "witch_action" &&
+      phase !== "fox_action" &&
+      phase !== "seer_action"
+    ) {
       round.roleActionComplete = false;
     }
     room.version += 1;
@@ -625,8 +781,10 @@ export class RoundMachine {
   #enterTimed(
     room: RoomRecord,
     phase:
+      | "reviver_action"
       | "wolves_action"
       | "witch_action"
+      | "fox_action"
       | "seer_action"
       | "last_words"
       | "day_speech"
@@ -653,10 +811,57 @@ export class RoundMachine {
 
   #activeRolePlayer(room: RoomRecord, playerId: string, role: PlayerRecord["role"]): PlayerRecord {
     const player = room.players.get(playerId);
-    if (player === undefined || !player.alive || player.role !== role) {
+    if (player === undefined || !player.alive || player.skillsDisabled || player.role !== role) {
       throw new RoundMachineError("FORBIDDEN_ACTION");
     }
     return player;
+  }
+
+  #activeWolfPlayer(room: RoomRecord, playerId: string): PlayerRecord {
+    const player = room.players.get(playerId);
+    if (player === undefined || !this.#isActiveWolf(room, player)) {
+      throw new RoundMachineError("FORBIDDEN_ACTION");
+    }
+    return player;
+  }
+
+  #hasWildChild(room: RoomRecord): boolean {
+    return [...room.players.values()].some((player) => player.role === "wild_child");
+  }
+
+  #hasRole(room: RoomRecord, role: NonNullable<PlayerRecord["role"]>): boolean {
+    return [...room.players.values()].some((player) => player.role === role);
+  }
+
+  #beginNightActions(room: RoomRecord): void {
+    if (this.#hasRole(room, "reviver")) {
+      this.#enter(room, "reviver_open_audio");
+    } else {
+      this.#enter(room, "wolves_open_audio");
+    }
+  }
+
+  #isActiveWolf(room: RoomRecord, player: PlayerRecord): boolean {
+    return player.alive && this.#effectiveCamp(room, player) === "wolves";
+  }
+
+  #effectiveCamp(room: RoomRecord, player: PlayerRecord): "wolves" | "good" | "fox" {
+    if (player.role === "wolf" || player.role === "white_wolf") return "wolves";
+    if (player.role === "fox") return "fox";
+    if (player.role !== "wild_child") return "good";
+    const modelSeat = room.round?.wildChildModelSeat;
+    if (modelSeat === null || modelSeat === undefined) return "good";
+    return this.#playerBySeat(room, modelSeat).alive ? "good" : "wolves";
+  }
+
+  #resolveWinner(room: RoomRecord): "wolves" | "good" | "fox" | null {
+    const baseWinner = determineWinner(this.#gamePlayers(room));
+    if (baseWinner === null) return null;
+    const foxWins = [...room.players.values()].some(
+      (player) =>
+        player.role === "fox" && player.alive && this.#round(room).foxSuccessfulReversals > 0,
+    );
+    return foxWins ? "fox" : baseWinner;
   }
 
   #aliveSeats(room: RoomRecord): ReadonlySet<SeatNumber> {
@@ -671,6 +876,7 @@ export class RoundMachine {
       return {
         seat: player.seat,
         role: player.role,
+        camp: this.#effectiveCamp(room, player),
         alive: player.alive,
         deathCauses: [...player.deathCauses],
       };
@@ -683,11 +889,12 @@ export class RoundMachine {
     return player;
   }
 
-  #toGamePlayer(player: PlayerRecord): GamePlayer {
+  #toGamePlayer(room: RoomRecord, player: PlayerRecord): GamePlayer {
     if (player.role === null) throw new RoundMachineError("GAME_NOT_STARTED");
     return {
       seat: player.seat,
       role: player.role,
+      camp: this.#effectiveCamp(room, player),
       alive: player.alive,
       deathCauses: [...player.deathCauses],
     };

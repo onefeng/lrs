@@ -63,17 +63,51 @@ export function projectForPlayer(room: RoomRecord, player: PlayerRecord): Player
       ready: player.ready,
       role: player.role,
       alive: player.alive,
+      skillsDisabled: player.skillsDisabled,
       actionSubmitted: actionSubmitted(room, player),
       selectedTarget: selectedTarget(room, player),
       selectableTargets: selectableTargets(room, player),
       seerResult: round?.seerResults.get(player.id) ?? null,
+      wildChild:
+        player.role === "wild_child" && round !== null
+          ? {
+              modelSeat: round.wildChildModelSeat,
+              turned: wildChildTurned(room),
+            }
+          : null,
+      fox:
+        player.role === "fox" && round !== null
+          ? {
+              successfulReversals: round.foxSuccessfulReversals,
+              canReverse: player.alive && !player.skillsDisabled,
+            }
+          : null,
+      reviver:
+        player.role === "reviver" && round !== null
+          ? { available: player.alive && !player.skillsDisabled && !round.reviverUsed }
+          : null,
+      whiteWolf:
+        player.role === "white_wolf" && round !== null
+          ? {
+              canExplode:
+                player.alive &&
+                !player.skillsDisabled &&
+                ["day_speech", "tie_speech", "vote_round_1", "vote_round_2"].includes(round.phase),
+              targets:
+                player.alive && !player.skillsDisabled
+                  ? [...room.players.values()]
+                      .filter((candidate) => candidate.alive && candidate.id !== player.id)
+                      .map((candidate) => candidate.seat)
+                  : [],
+            }
+          : null,
       witch:
         player.role === "witch" && round !== null
           ? {
               antidoteAvailable: round.witchInventory.antidoteAvailable,
               poisonAvailable: round.witchInventory.poisonAvailable,
               wolfTarget:
-                round.phase === "witch_action" && player.alive
+                round.phase === "witch_action" && player.alive && !player.skillsDisabled
                   ? visibleWolfTargetForWitch(round.witchInventory, round.wolfTarget)
                   : null,
               lastAction: round.witchAction?.type ?? null,
@@ -100,28 +134,37 @@ export function projectForPlayer(room: RoomRecord, player: PlayerRecord): Player
 }
 
 function projectHistory(room: RoomRecord): GameHistoryEntry[] {
-  return (room.round?.history ?? []).map((entry) =>
-    entry.type === "night"
-      ? { ...entry, deaths: [...entry.deaths] }
-      : {
-          ...entry,
-          ballots: entry.ballots.map((ballot) => ({ ...ballot })),
-          tally: entry.tally.map((item) => ({ ...item })),
-          result:
-            entry.result.kind === "tie"
-              ? { ...entry.result, seats: [...entry.result.seats] }
-              : { ...entry.result },
-        },
-  );
+  return (room.round?.history ?? []).map((entry) => {
+    if (entry.type === "night") return { ...entry, deaths: [...entry.deaths] };
+    if (entry.type === "vote") {
+      return {
+        ...entry,
+        ballots: entry.ballots.map((ballot) => ({ ...ballot })),
+        tally: entry.tally.map((item) => ({ ...item })),
+        result:
+          entry.result.kind === "tie"
+            ? { ...entry.result, seats: [...entry.result.seats] }
+            : { ...entry.result },
+      };
+    }
+    return { ...entry };
+  });
 }
 
 function actionSubmitted(room: RoomRecord, player: PlayerRecord): boolean {
   const round = room.round;
   if (round === null) return false;
-  if (round.phase === "wolves_action" && player.role === "wolf") {
+  if (round.phase === "wild_child_choice" && player.role === "wild_child") {
+    return round.wildChildModelSeat !== null;
+  }
+  if (round.phase === "wolves_action" && isWolfCampPlayer(room, player)) {
     return round.wolfVotes.has(player.id);
   }
   if (round.phase === "witch_action" && player.role === "witch") return round.witchAction !== null;
+  if (round.phase === "fox_action" && player.role === "fox") return round.foxActionSubmitted;
+  if (round.phase === "reviver_action" && player.role === "reviver") {
+    return round.reviverActionSubmitted;
+  }
   if (round.phase === "seer_action" && player.role === "seer") return round.seerTarget !== null;
   if (round.phase === "vote_round_1" || round.phase === "vote_round_2") {
     return round.votes.has(player.id);
@@ -135,10 +178,15 @@ function selectedTarget(
 ): PlayerRoomView["self"]["selectedTarget"] {
   const round = room.round;
   if (round === null) return null;
+  if (round.phase === "wild_child_choice" && player.role === "wild_child") {
+    return round.wildChildModelSeat;
+  }
+  if (round.phase === "fox_action" && player.role === "fox") return round.foxTarget;
+  if (round.phase === "reviver_action" && player.role === "reviver") return round.reviverTarget;
   if (round.phase === "vote_round_1" || round.phase === "vote_round_2") {
     return round.votes.get(player.id) ?? null;
   }
-  if (round.phase === "wolves_action" && player.role === "wolf") {
+  if (round.phase === "wolves_action" && isWolfCampPlayer(room, player)) {
     return round.wolfVotes.get(player.id) ?? null;
   }
   if (
@@ -166,16 +214,42 @@ function selectableTargets(
   const aliveSeats = [...room.players.values()]
     .filter((candidate) => candidate.alive)
     .map((candidate) => candidate.seat);
+  if (round.phase === "wild_child_choice" && player.role === "wild_child") {
+    return aliveSeats.filter((seat) => seat !== player.seat);
+  }
   if (round.phase === "hunter_action" && round.hunterQueue[0] === player.seat) return aliveSeats;
   if (!player.alive) return [];
-  if (round.phase === "wolves_action" && player.role === "wolf") return aliveSeats;
+  if (round.phase === "wolves_action" && isWolfCampPlayer(room, player)) return aliveSeats;
+  if (player.skillsDisabled) return [];
   if (round.phase === "witch_action" && player.role === "witch") return aliveSeats;
   if (round.phase === "seer_action" && player.role === "seer") {
     return aliveSeats.filter((seat) => seat !== player.seat);
+  }
+  if (round.phase === "fox_action" && player.role === "fox") return aliveSeats;
+  if (round.phase === "reviver_action" && player.role === "reviver") {
+    return [...room.players.values()]
+      .filter((candidate) => !candidate.alive)
+      .map((candidate) => candidate.seat);
   }
   if (round.phase === "vote_round_1") return aliveSeats;
   if (round.phase === "vote_round_2") {
     return aliveSeats.filter((seat) => round.tieCandidates.includes(seat));
   }
   return [];
+}
+
+function wildChildTurned(room: RoomRecord): boolean {
+  const modelSeat = room.round?.wildChildModelSeat;
+  if (modelSeat === null || modelSeat === undefined) return false;
+  return [...room.players.values()].some(
+    (candidate) => candidate.seat === modelSeat && !candidate.alive,
+  );
+}
+
+function isWolfCampPlayer(room: RoomRecord, player: PlayerRecord): boolean {
+  return (
+    player.role === "wolf" ||
+    player.role === "white_wolf" ||
+    (player.role === "wild_child" && wildChildTurned(room))
+  );
 }

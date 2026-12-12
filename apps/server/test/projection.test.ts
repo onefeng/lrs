@@ -47,10 +47,15 @@ describe("room projections", () => {
       ready: false,
       role: null,
       alive: true,
+      skillsDisabled: false,
       actionSubmitted: false,
       selectedTarget: null,
       selectableTargets: [],
       seerResult: null,
+      wildChild: null,
+      fox: null,
+      reviver: null,
+      whiteWolf: null,
       witch: null,
     });
     expect(player.players).toEqual([{ seat: 1, remark: "小明", alive: true }]);

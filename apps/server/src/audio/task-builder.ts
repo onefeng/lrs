@@ -39,6 +39,26 @@ function buildPhaseAudioTask(room: RoomRecord, sequence: number): AudioTask | nu
         "phase_open",
         true,
       );
+    case "wild_child_open_audio":
+      return task(
+        round.phaseInstanceId,
+        sequence,
+        ["wild_child_open.m4a", "wild_child_action.m4a"],
+        "phase_open",
+        true,
+      );
+    case "wild_child_close_audio":
+      return task(round.phaseInstanceId, sequence, ["wild_child_close.m4a"], "phase_close", true);
+    case "reviver_open_audio":
+      return task(
+        round.phaseInstanceId,
+        sequence,
+        ["reviver_open.m4a", "reviver_action.m4a"],
+        "phase_open",
+        true,
+      );
+    case "reviver_close_audio":
+      return task(round.phaseInstanceId, sequence, ["reviver_close.m4a"], "phase_close", true);
     case "wolves_open_audio":
       return task(
         round.phaseInstanceId,
@@ -59,6 +79,16 @@ function buildPhaseAudioTask(room: RoomRecord, sequence: number): AudioTask | nu
       );
     case "witch_close_audio":
       return task(round.phaseInstanceId, sequence, ["witch_close.m4a"], "phase_close", true);
+    case "fox_open_audio":
+      return task(
+        round.phaseInstanceId,
+        sequence,
+        ["fox_open.m4a", "fox_action.m4a"],
+        "phase_open",
+        true,
+      );
+    case "fox_close_audio":
+      return task(round.phaseInstanceId, sequence, ["fox_close.m4a"], "phase_close", true);
     case "seer_open_audio":
       return task(
         round.phaseInstanceId,
@@ -192,7 +222,13 @@ function buildPhaseAudioTask(room: RoomRecord, sequence: number): AudioTask | nu
       return task(
         round.phaseInstanceId,
         sequence,
-        [round.winner === "good" ? "win_good.m4a" : "win_wolves.m4a"],
+        [
+          round.winner === "good"
+            ? "win_good.m4a"
+            : round.winner === "wolves"
+              ? "win_wolves.m4a"
+              : "win_fox.m4a",
+        ],
         "announcement",
         false,
       );
@@ -205,7 +241,16 @@ export function buildCountdownTask(room: RoomRecord, sequence: number): AudioTas
   const round = room.round;
   if (round === null) return null;
   let file: AudioAssetFile | null = null;
-  if (["wolves_action", "witch_action", "seer_action", "hunter_action"].includes(round.phase)) {
+  if (
+    [
+      "reviver_action",
+      "wolves_action",
+      "witch_action",
+      "fox_action",
+      "seer_action",
+      "hunter_action",
+    ].includes(round.phase)
+  ) {
     file = "action_time_10s.m4a";
   } else if (round.phase === "last_words") {
     file = "last_words_time_10s.m4a";

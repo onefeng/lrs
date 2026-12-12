@@ -19,12 +19,12 @@ import {
 } from "../src/index.js";
 
 const players: GamePlayer[] = [
-  { seat: 1, role: "wolf", alive: true, deathCauses: [] },
-  { seat: 2, role: "wolf", alive: true, deathCauses: [] },
-  { seat: 3, role: "seer", alive: true, deathCauses: [] },
-  { seat: 4, role: "witch", alive: true, deathCauses: [] },
-  { seat: 5, role: "hunter", alive: true, deathCauses: [] },
-  { seat: 6, role: "villager", alive: true, deathCauses: [] },
+  { seat: 1, role: "wolf", camp: "wolves", alive: true, deathCauses: [] },
+  { seat: 2, role: "wolf", camp: "wolves", alive: true, deathCauses: [] },
+  { seat: 3, role: "seer", camp: "good", alive: true, deathCauses: [] },
+  { seat: 4, role: "witch", camp: "good", alive: true, deathCauses: [] },
+  { seat: 5, role: "hunter", camp: "good", alive: true, deathCauses: [] },
+  { seat: 6, role: "villager", camp: "good", alive: true, deathCauses: [] },
 ];
 
 const inventory: WitchInventory = {
@@ -167,5 +167,22 @@ describe("day and victory rules", () => {
       determineWinner(players.map((player) => ({ ...player, alive: player.role === "wolf" }))),
     ).toBe("wolves");
     expect(determineWinner(players)).toBeNull();
+  });
+
+  it("uses a transformed wild child's effective camp for inspection and victory", () => {
+    const transformed: GamePlayer[] = [
+      { seat: 1, role: "wolf", camp: "wolves", alive: false, deathCauses: ["exile"] },
+      { seat: 2, role: "wild_child", camp: "wolves", alive: true, deathCauses: [] },
+      { seat: 3, role: "seer", camp: "good", alive: true, deathCauses: [] },
+    ];
+    expect(inspectPlayer(3, 2, transformed)).toBe("wolves");
+    expect(determineWinner(transformed)).toBeNull();
+    expect(
+      determineWinner(
+        transformed.map((player) =>
+          player.seat === 3 ? { ...player, alive: false, deathCauses: ["wolf_attack"] } : player,
+        ),
+      ),
+    ).toBe("wolves");
   });
 });

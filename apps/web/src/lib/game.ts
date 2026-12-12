@@ -2,27 +2,41 @@ import type { Camp, GamePhase, Role } from "@lrs/protocol";
 
 export const roleLabels: Record<Role, string> = {
   wolf: "狼人",
+  white_wolf: "白狼王",
   seer: "预言家",
   witch: "女巫",
   hunter: "猎人",
+  wild_child: "野孩子",
+  fox: "狐狸",
+  reviver: "复生者",
   villager: "村民",
 };
 
 export const campLabels: Record<Camp, string> = {
   wolves: "狼人阵营",
   good: "好人阵营",
+  fox: "狐狸",
 };
 
 export const phaseLabels: Record<GamePhase, string> = {
   waiting_for_players: "等待玩家",
   dealing: "身份分配",
+  wild_child_open_audio: "野孩子请睁眼",
+  wild_child_choice: "野孩子选择榜样",
+  wild_child_close_audio: "野孩子请闭眼",
   night_begin_audio: "夜晚开始",
+  reviver_open_audio: "复生者请睁眼",
+  reviver_action: "复生者行动",
+  reviver_close_audio: "复生者请闭眼",
   wolves_open_audio: "狼人请睁眼",
   wolves_action: "狼人行动",
   wolves_close_audio: "狼人请闭眼",
   witch_open_audio: "女巫请睁眼",
   witch_action: "女巫行动",
   witch_close_audio: "女巫请闭眼",
+  fox_open_audio: "狐狸请睁眼",
+  fox_action: "狐狸行动",
+  fox_close_audio: "狐狸请闭眼",
   seer_open_audio: "预言家请睁眼",
   seer_action: "预言家行动",
   seer_result_audio: "查验结果",

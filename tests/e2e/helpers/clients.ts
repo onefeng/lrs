@@ -16,7 +16,7 @@ export async function loginJudge(page: Page): Promise<void> {
 export async function createRoom(
   page: Page,
   roomId: string,
-  gameModeId: "standard_6" | "standard_7",
+  gameModeId: "standard_6" | "wild_child_6" | "standard_7",
 ): Promise<void> {
   await page.getByLabel("房间号").fill(roomId);
   await page.getByLabel("游戏模式").selectOption(gameModeId);

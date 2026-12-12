@@ -20,6 +20,10 @@ export type ClientCommand = z.infer<typeof clientCommandSchema>;
 
 export const playerActionPayloadSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("remark"), remark: playerRemarkSchema }),
+  z.object({ type: z.literal("wild_child"), target: seatNumberSchema }),
+  z.object({ type: z.literal("fox"), target: seatNumberSchema.nullable() }),
+  z.object({ type: z.literal("reviver"), target: seatNumberSchema.nullable() }),
+  z.object({ type: z.literal("white_wolf"), target: seatNumberSchema }),
   z.object({ type: z.literal("wolf"), target: seatNumberSchema.nullable() }),
   z.object({
     type: z.literal("witch"),

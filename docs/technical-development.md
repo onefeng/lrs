@@ -182,8 +182,17 @@ type PlayerId = string;       // 服务端内部随机 ID
 type SeatNumber = 1 | 2 | 3 | 4 | 5 | 6 | 7;
 type RoundNumber = number;
 
-type Role = "wolf" | "seer" | "witch" | "hunter" | "villager";
-type Camp = "wolves" | "good";
+type Role =
+  | "wolf"
+  | "white_wolf"
+  | "seer"
+  | "witch"
+  | "hunter"
+  | "wild_child"
+  | "fox"
+  | "reviver"
+  | "villager";
+type Camp = "wolves" | "good" | "fox";
 
 type PlayerStatus = "alive" | "dead";
 type ConnectionStatus = "online" | "offline";
@@ -197,10 +206,15 @@ interface Player {
   joinedAt: number;
   role?: Role;
   status: PlayerStatus;
+  skillsDisabled: boolean;
   deathCauses: DeathCause[];
   ready: boolean;
 }
 ```
+
+野孩子的原始身份始终保存为 `wild_child`。单局状态另外保存其榜样座位；榜样死亡后由服务端动态计算野孩子的有效阵营为 `wolves`，用于狼人行动资格、预言家查验和胜负判断。榜样信息只投影给野孩子本人。
+
+白狼王的有效阵营始终为 `wolves`；狐狸的有效阵营为独立的 `fox`，但预言家基础查验将所有非狼人阵营统一映射为“好人”。单局状态保存狐狸当夜反转目标和累计成功次数、复生者当夜目标和全局已用状态。玩家被复活时设置 `skillsDisabled=true`，角色与阵营保持不变；该标记禁止全部主动和被动角色技能，但不会禁止普通投票，也不会禁止狼人阵营参与狼刀。
 
 玩家对外使用座位号和公开备注；随机 `PlayerId` 和恢复令牌不参与播报，也不暴露给其他玩家。备注由共享协议限制为去除首尾空格后的 0～16 个可见字符，仅允许本人在首局 `waiting` 阶段修改，服务端保存成功后广播新快照。
 
@@ -266,13 +280,22 @@ interface GameRound {
 type GamePhase =
   | "waiting_for_players"
   | "dealing"
+  | "wild_child_open_audio"
+  | "wild_child_choice"
+  | "wild_child_close_audio"
   | "night_begin_audio"
+  | "reviver_open_audio"
+  | "reviver_action"
+  | "reviver_close_audio"
   | "wolves_open_audio"
   | "wolves_action"
   | "wolves_close_audio"
   | "witch_open_audio"
   | "witch_action"
   | "witch_close_audio"
+  | "fox_open_audio"
+  | "fox_action"
+  | "fox_close_audio"
   | "seer_open_audio"
   | "seer_action"
   | "seer_result_audio"
@@ -300,8 +323,11 @@ type GamePhase =
 
 ```text
 夜晚开始播报
+  → 第一夜野孩子睁眼播报 → 选择榜样 → 野孩子闭眼播报（仅野孩子局）
+  → 复生者行动（仅白狼狐狸复生局，且技能尚未成功使用）
   → 狼人睁眼播报 → 狼人行动 → 狼人闭眼播报
   → 女巫睁眼播报 → 女巫行动 → 女巫闭眼播报
+  → 狐狸行动（仅白狼狐狸复生局）
   → 预言家睁眼播报 → 预言家行动 → 结果已发送播报 → 闭眼播报
   → 夜间统一结算
   → 天亮及死亡结果播报
@@ -309,7 +335,11 @@ type GamePhase =
   → 白天发言
 ```
 
-`game_start.m4a` 仅在每局第一夜加入夜晚开始任务；第二夜及以后复用 `night_begin_audio` 阶段时只播放 `night_begin.m4a`。
+`game_start.m4a` 仅在每局第一夜加入夜晚开始任务；第二夜及以后复用 `night_begin_audio` 阶段时只播放 `night_begin.m4a`。野孩子局第一夜在 `night_begin_audio` 完成后依次进入 `wild_child_open_audio`、`wild_child_choice` 和 `wild_child_close_audio`，榜样选择完成并确认闭眼语音播放结束后才进入狼人阶段；后续夜晚跳过这三个阶段。
+
+白狼狐狸复生局在夜晚开始后依次进入 `reviver_open_audio`、`reviver_action`、`reviver_close_audio`，复活即时写入玩家状态，因此被复活的狼人可参与同夜 `wolves_action`。女巫阶段结束后依次进入 `fox_open_audio`、`fox_action`、`fox_close_audio`，狐狸目标仅保存在服务端私密状态；预言家提交查验时若目标匹配，则反转本次返回值并累加成功次数。狐狸普通狼刀免疫在夜间统一结算时生效；若同夜另有毒杀等死亡原因，仍按其他死因死亡。角色已经死亡、技能失效或复生者技能已经使用后，仍播放完整开闭眼语音，并采用与其他死亡角色一致的随机模拟等待，避免通过流程时长泄露角色状态。狐狸独立胜利使用 `win_fox.m4a` 播报。
+
+白狼王自爆属于白天即时命令，仅允许 `day_speech`、`tie_speech`、`vote_round_1`、`vote_round_2`。服务端原子地杀死白狼王和目标、写入公开历史并执行胜负判定；两名玩家都不进入遗言或猎人等死亡后技能链，未结束时直接重置夜间状态进入下一夜。基础好人/狼人胜负产生后，再检查是否存在存活且累计成功反转次数大于零的狐狸；满足时最终 winner 改为 `fox`。
 
 ### 7.4 白天主流程
 
@@ -677,7 +707,7 @@ Map<CommandId, CommandResult>
 
 ### 15.1 游戏模式与发牌
 
-- 协议层维护稳定模式 ID 及其显示名称、人数和牌组定义，当前为 `standard_5`、`standard_6`、`standard_7`。
+- 协议层维护稳定模式 ID 及其显示名称、人数和牌组定义，当前为 `standard_5`、`standard_6`、`wild_child_6`、`standard_7`、`white_wolf_fox_reviver_7`。
 - `game-core` 必须按 `gameModeId` 获取固定牌组，并校验实际座位数等于该模式人数；禁止根据座位数反推模式。
 - 使用 Node.js 加密安全随机源进行 Fisher–Yates 洗牌。
 - 发牌后执行牌组数量断言。
@@ -824,7 +854,7 @@ function determineWinner(players: Player[]): Camp | null {
 
 重点覆盖纯规则函数：
 
-- 5/6/7 人标准局的模式人数、牌组数量，以及模式与实际座位数不匹配时的拒绝路径。
+- 5/6/7 人标准局与 6 人野孩子局的模式人数、牌组数量，以及模式与实际座位数不匹配时的拒绝路径。
 - 洗牌后每人恰好一个身份。
 - 狼人多数票、平票、空刀和超时。
 - 女巫第一夜自救、后续不能自救、药物消耗和同夜单药。

@@ -32,7 +32,15 @@ function voteResult(entry: VoteHistoryEntry): string {
             {{ entry.deaths.length === 0 ? "平安夜" : `${entry.deaths.join("、")} 号玩家出局` }}
           </p>
         </template>
-        <template v-else>
+        <template v-else-if="entry.type === 'revival'">
+          <strong>第 {{ entry.night }} 夜</strong>
+          <p>{{ entry.seat }} 号玩家被复活</p>
+        </template>
+        <template v-else-if="entry.type === 'white_wolf'">
+          <strong>第 {{ entry.day }} 天 · 白狼王自爆</strong>
+          <p>{{ entry.whiteWolf }} 号白狼王带走了 {{ entry.target }} 号玩家</p>
+        </template>
+        <template v-else-if="entry.type === 'vote'">
           <strong>第 {{ entry.day }} 天 · 第{{ entry.round === 1 ? "一" : "二" }}轮投票</strong>
           <p class="history-result">{{ voteResult(entry) }}</p>
           <p class="history-tally">
