@@ -495,8 +495,13 @@ select:focus-visible {
   text-align: center;
 }
 
+.identity-card.revealed {
+  border-color: var(--role-base);
+  background: radial-gradient(ellipse at 50% -30%, var(--role-base), #19191d 90%);
+}
+
 .identity-card strong {
-  color: #f2c271;
+  color: var(--role-ink);
   font-family: Georgia, serif;
   font-size: 2.8rem;
 }
@@ -550,6 +555,7 @@ select:focus-visible {
 }
 
 .reveal-card {
+  border-top: 3px solid var(--role-base, transparent);
   display: grid;
   gap: 4px;
   padding: 12px;
@@ -558,8 +564,9 @@ select:focus-visible {
   text-align: center;
 }
 
-.reveal-card span {
-  color: #f2c271;
+.reveal-card .reveal-role {
+  color: var(--role-ink, #f2c271);
+  font-weight: 700;
 }
 
 .mini-seat-grid {

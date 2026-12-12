@@ -7,7 +7,7 @@ import type { PlayerActionPayload, SeatNumber } from "@lrs/protocol";
 import CountdownTimer from "../components/CountdownTimer.vue";
 import GameHistory from "../components/GameHistory.vue";
 import IdentityCard from "../components/IdentityCard.vue";
-import { campLabels, phaseLabel, roleLabels } from "../lib/game";
+import { campLabels, phaseLabel, roleColors, roleLabels } from "../lib/game";
 import { usePlayerStore } from "../stores/player";
 
 const player = usePlayerStore();
@@ -665,10 +665,15 @@ async function leave(): Promise<void> {
         <p class="eyebrow">本局结束</p>
         <h2>{{ state.winner ? `${campLabels[state.winner]}获胜` : "游戏结束" }}</h2>
         <div class="reveal-grid">
-          <div v-for="item in state.players" :key="item.seat" class="reveal-card">
+          <div
+            v-for="item in state.players"
+            :key="item.seat"
+            class="reveal-card"
+            :style="item.role ? roleColors[item.role] : undefined"
+          >
             <strong>{{ item.seat }} 号</strong>
             <span v-if="item.remark" class="player-remark">{{ item.remark }}</span>
-            <span>{{ item.role ? roleLabels[item.role] : "等待新玩家" }}</span>
+            <span class="reveal-role">{{ item.role ? roleLabels[item.role] : "等待新玩家" }}</span>
           </div>
         </div>
         <button

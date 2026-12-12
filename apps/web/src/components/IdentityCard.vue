@@ -3,7 +3,7 @@ import { onBeforeUnmount, onMounted, ref } from "vue";
 
 import type { Role } from "@lrs/protocol";
 
-import { roleLabels } from "../lib/game";
+import { roleColors, roleLabels } from "../lib/game";
 
 defineProps<{ role: Role }>();
 const revealed = ref(false);
@@ -27,7 +27,11 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <section class="identity-card" :class="{ revealed }">
+  <section
+    class="identity-card"
+    :class="{ revealed }"
+    :style="revealed ? roleColors[role] : undefined"
+  >
     <template v-if="revealed">
       <span class="identity-label">你的身份</span>
       <strong>{{ roleLabels[role] }}</strong>
@@ -35,9 +39,7 @@ onBeforeUnmount(() => {
     </template>
     <template v-else>
       <span class="identity-seal">?</span>
-      <button class="secondary-button" type="button" @click="revealed = true">
-        按住现场隐私，点击查看身份
-      </button>
+      <button class="secondary-button" type="button" @click="revealed = true">点击查看身份</button>
     </template>
   </section>
 </template>

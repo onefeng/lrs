@@ -12,6 +12,19 @@ export const roleLabels: Record<Role, string> = {
   villager: "村民",
 };
 
+// A saturated card background paired with lighter lettering for the dark player UI.
+export const roleColors = {
+  wolf: { "--role-base": "#980d22", "--role-ink": "#ff9696" },
+  white_wolf: { "--role-base": "#52627c", "--role-ink": "#e6f1ff" },
+  seer: { "--role-base": "#174dba", "--role-ink": "#95caff" },
+  witch: { "--role-base": "#56158c", "--role-ink": "#dfaaff" },
+  hunter: { "--role-base": "#80510e", "--role-ink": "#ffcd67" },
+  wild_child: { "--role-base": "#486415", "--role-ink": "#c2e982" },
+  fox: { "--role-base": "#a33b08", "--role-ink": "#ffa975" },
+  reviver: { "--role-base": "#00635c", "--role-ink": "#72efda" },
+  villager: { "--role-base": "#735640", "--role-ink": "#efd4b1" },
+} satisfies Record<Role, { "--role-base": string; "--role-ink": string }>;
+
 export const campLabels: Record<Camp, string> = {
   wolves: "狼人阵营",
   good: "好人阵营",

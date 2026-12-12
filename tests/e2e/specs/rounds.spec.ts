@@ -22,9 +22,13 @@ async function choose(player: PlayerClient, target: number | string, confirm: st
 async function identify(players: PlayerClient[]) {
   return Promise.all(
     players.map(async (p) => {
-      await p.page.locator(".identity-card button").click();
-      const role = await p.page.locator(".identity-card strong").innerText();
-      return { ...p, role };
+      const card = p.page.locator(".identity-card");
+      await card.locator("button").click();
+      const role = await card.locator("strong").innerText();
+      const color = await card.locator("strong").evaluate((el) => getComputedStyle(el).color);
+      await button(p.page, "隐藏身份").click();
+      await expect(card).not.toHaveAttribute("style", /--role-/);
+      return { ...p, role, color };
     }),
   );
 }
@@ -86,6 +90,13 @@ test("standard night, duplicate votes, exile, victory and rematch", async ({
       players.filter((p) => p !== wolf).map((p) => choose(p, wolf.seat, "确认投票")),
     );
     await expect(page.locator(".winner-banner")).toHaveText("好人阵营获胜");
+    expect(new Set(players.map((p) => p.color)).size).toBe(4);
+    for (const player of players) {
+      await expect(wolf.page.locator(".reveal-role").nth(player.seat - 1)).toHaveCSS(
+        "color",
+        player.color,
+      );
+    }
     await Promise.all(players.map((p) => button(p.page, "再来一局 / 已准备").click()));
     await button(page, "开始下一局").click();
     await expect(page.locator(".phase-card h2")).toHaveText("狼人行动");
