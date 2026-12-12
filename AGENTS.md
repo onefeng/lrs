@@ -26,6 +26,8 @@ Use Vitest for rules, state machines, projections, APIs, and components. Inject 
 
 ## Commit & Pull Request Guidelines
 
+After completing and verifying each change, commit the task-related files to local Git and report the commit hash.
+
 Use Conventional Commits with an ASCII colon: `type(scope): summary`. Keep each commit focused and include a task ID when useful, for example `feat(game): CORE-003 implement wolf settlement`.
 
 - `feat`: add a feature.
