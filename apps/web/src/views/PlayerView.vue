@@ -179,6 +179,25 @@ async function leave(): Promise<void> {
       </section>
 
       <section
+        v-if="state.self.reviver !== null && state.status !== 'round_ended'"
+        class="card player-card result-card"
+      >
+        <p class="eyebrow">复生者状态</p>
+        <h2 v-if="state.self.skillsDisabled">复活技能已失效</h2>
+        <h2 v-else-if="state.self.reviver.available">复活技能尚未使用</h2>
+        <h2 v-else>复活技能已使用</h2>
+        <p class="muted">
+          {{
+            state.self.skillsDisabled
+              ? "复活后角色技能失效，本局不能再使用复活。"
+              : state.self.reviver.available
+                ? "本局仍可在复生者行动阶段复活一名已死亡玩家。"
+                : "本局的复活机会已经消耗，不能再次选择复活目标。"
+          }}
+        </p>
+      </section>
+
+      <section
         v-if="
           state.self.wildChild !== null &&
           state.self.wildChild.modelSeat !== null &&
@@ -242,45 +261,53 @@ async function leave(): Promise<void> {
         v-if="
           state.phase === 'reviver_action' &&
           state.self.role === 'reviver' &&
-          state.self.reviver?.available &&
           state.self.alive &&
           !state.self.skillsDisabled
         "
         class="card player-card action-card"
       >
         <p class="eyebrow">复生者行动</p>
-        <h2>是否复活一名已死亡玩家？</h2>
-        <p class="muted">全局限一次。复活者失去角色技能，但仍可投票；狼人仍可参与狼刀。</p>
-        <div class="target-grid">
+        <template v-if="state.self.reviver?.available">
+          <h2>是否复活一名已死亡玩家？</h2>
+          <p class="muted">
+            全局限一次，选择将在次日天亮时生效。复活者失去角色技能，但仍可投票；狼人从后续夜晚起仍可参与狼刀。
+          </p>
+          <div class="target-grid">
+            <button
+              v-for="seat in state.self.selectableTargets"
+              :key="seat"
+              class="target-button"
+              :class="{ selected: targetChosen && selectedTarget === seat }"
+              type="button"
+              :disabled="state.self.actionSubmitted || player.submitting"
+              @click="chooseTarget(seat)"
+            >
+              {{ seatLabel(seat) }}
+            </button>
+            <button
+              class="target-button special"
+              :class="{ selected: targetChosen && selectedTarget === null }"
+              type="button"
+              :disabled="state.self.actionSubmitted || player.submitting"
+              @click="chooseTarget(null)"
+            >
+              本夜不复活
+            </button>
+          </div>
           <button
-            v-for="seat in state.self.selectableTargets"
-            :key="seat"
-            class="target-button"
-            :class="{ selected: targetChosen && selectedTarget === seat }"
+            class="primary-button full-button"
             type="button"
-            :disabled="state.self.actionSubmitted || player.submitting"
-            @click="chooseTarget(seat)"
+            :disabled="!targetChosen || state.self.actionSubmitted || player.submitting"
+            @click="submit({ type: 'reviver', target: selectedTarget })"
           >
-            {{ seatLabel(seat) }}
+            {{ state.self.actionSubmitted ? "已提交" : "确认选择" }}
           </button>
-          <button
-            class="target-button special"
-            :class="{ selected: targetChosen && selectedTarget === null }"
-            type="button"
-            :disabled="state.self.actionSubmitted || player.submitting"
-            @click="chooseTarget(null)"
-          >
-            本夜不复活
-          </button>
-        </div>
-        <button
-          class="primary-button full-button"
-          type="button"
-          :disabled="!targetChosen || state.self.actionSubmitted || player.submitting"
-          @click="submit({ type: 'reviver', target: selectedTarget })"
-        >
-          {{ state.self.actionSubmitted ? "已提交" : "确认选择" }}
-        </button>
+        </template>
+        <template v-else>
+          <h2>复活技能已使用</h2>
+          <p class="muted">本局不能再次选择复活目标，请等待其他玩家完成夜间行动。</p>
+          <button class="secondary-button full-button" type="button" disabled>本局已使用</button>
+        </template>
       </section>
 
       <section

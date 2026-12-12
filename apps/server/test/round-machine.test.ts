@@ -225,6 +225,7 @@ describe("round machine", () => {
       (player) => player.role === "wolf" || player.role === "white_wolf",
     );
 
+    room.round!.nightNumber = 2;
     machine.advanceAudio(room);
     expect(room.round?.phase).toBe("reviver_open_audio");
     machine.advanceAudio(room);
@@ -259,7 +260,20 @@ describe("round machine", () => {
     machine.advanceAudio(room);
     machine.advanceAudio(room);
     expect(fox.alive).toBe(true);
-    expect(room.round?.history.at(-1)).toEqual({ type: "night", night: 1, deaths: [] });
+    expect(room.round?.history.at(-1)).toEqual({ type: "night", night: 2, deaths: [] });
+  });
+
+  it("skips the reviver voice and action on the first night", () => {
+    const room = createFullSpecialRoom();
+    const machine = new RoundMachine(
+      () => 1_000,
+      () => 0,
+    );
+    machine.start(room);
+
+    machine.advanceAudio(room);
+
+    expect(room.round?.phase).toBe("wolves_open_audio");
   });
 
   it("revives a dead wolf with skills disabled while preserving its wolf action", () => {
@@ -276,20 +290,30 @@ describe("round machine", () => {
     wolf.alive = false;
     wolf.deathCauses = ["exile"];
 
+    room.round!.nightNumber = 2;
     machine.advanceAudio(room);
     machine.advanceAudio(room);
     machine.submitReviverAction(room, reviver.id, wolf.seat);
+    expect(wolf.alive).toBe(false);
+    expect(wolf.skillsDisabled).toBe(false);
+    expect(room.round?.reviverUsed).toBe(true);
+    expect(projectForPlayer(room, reviver).self.reviver).toEqual({ available: false });
+    expect(room.round?.history).toEqual([]);
+
+    room.round!.phase = "seer_close_audio";
+    machine.advanceAudio(room);
+
     expect(wolf.alive).toBe(true);
     expect(wolf.skillsDisabled).toBe(true);
-    expect(room.round?.reviverUsed).toBe(true);
-    expect(room.round?.history.at(-1)).toEqual({
-      type: "revival",
-      night: 1,
-      seat: wolf.seat,
-    });
-    machine.timeout(room);
-    machine.advanceAudio(room);
-    machine.advanceAudio(room);
+    expect(room.round?.phase).toBe("day_announcement_audio");
+    expect(room.round?.history.at(-1)).toEqual({ type: "revival", night: 2, seat: wolf.seat });
+
+    room.round!.phase = "vote_round_1";
+    expect(projectForPlayer(room, wolf).self.selectableTargets).toHaveLength(7);
+    machine.submitVote(room, wolf.id, whiteWolf.seat);
+    expect(room.round!.votes.get(wolf.id)).toBe(whiteWolf.seat);
+
+    room.round!.phase = "wolves_action";
     expect(projectForPlayer(room, wolf).self.selectableTargets).toHaveLength(7);
     machine.submitWolfAction(room, wolf.id, null);
     machine.submitWolfAction(room, whiteWolf.id, null);
@@ -312,6 +336,8 @@ describe("round machine", () => {
 
     expect(whiteWolf.alive).toBe(false);
     expect(target.alive).toBe(false);
+    expect(room.round?.phase).toBe("white_wolf_result_audio");
+    machine.advanceAudio(room);
     expect(room.round?.nightNumber).toBe(2);
     expect(room.round?.phase).toBe("night_begin_audio");
     expect(room.round?.history.at(-1)).toEqual({
@@ -337,6 +363,9 @@ describe("round machine", () => {
 
     machine.submitWhiteWolfExplosion(room, whiteWolf.id, wolf.seat);
 
+    expect(room.status).toBe("playing");
+    expect(room.round?.phase).toBe("white_wolf_result_audio");
+    machine.advanceAudio(room);
     expect(room.status).toBe("round_ended");
     expect(room.round?.phase).toBe("round_ended");
     expect(room.round?.winner).toBe("fox");

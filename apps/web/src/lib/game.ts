@@ -51,6 +51,7 @@ export const phaseLabels: Record<GamePhase, string> = {
   vote_round_2: "第二轮投票",
   vote_result_audio: "投票结果播报",
   exile_settlement: "放逐结算",
+  white_wolf_result_audio: "白狼王自爆结果",
   hunter_action: "猎人行动",
   hunter_result_audio: "猎人结果",
   victory_settlement: "胜负结算",

@@ -219,6 +219,10 @@ function selectableTargets(
   }
   if (round.phase === "hunter_action" && round.hunterQueue[0] === player.seat) return aliveSeats;
   if (!player.alive) return [];
+  if (round.phase === "vote_round_1") return aliveSeats;
+  if (round.phase === "vote_round_2") {
+    return aliveSeats.filter((seat) => round.tieCandidates.includes(seat));
+  }
   if (round.phase === "wolves_action" && isWolfCampPlayer(room, player)) return aliveSeats;
   if (player.skillsDisabled) return [];
   if (round.phase === "witch_action" && player.role === "witch") return aliveSeats;
@@ -230,10 +234,6 @@ function selectableTargets(
     return [...room.players.values()]
       .filter((candidate) => !candidate.alive)
       .map((candidate) => candidate.seat);
-  }
-  if (round.phase === "vote_round_1") return aliveSeats;
-  if (round.phase === "vote_round_2") {
-    return aliveSeats.filter((seat) => round.tieCandidates.includes(seat));
   }
   return [];
 }

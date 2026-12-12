@@ -117,6 +117,7 @@ describe("audio manifest and task builder", () => {
 
   it("plays reviver and fox opening and closing prompts", () => {
     const { room, machine } = startedSpecialRoom();
+    room.round!.nightNumber = 2;
     machine.advanceAudio(room);
     expect(room.round?.phase).toBe("reviver_open_audio");
     expect(buildAudioTask(room, 2)?.clips).toEqual([
@@ -153,6 +154,31 @@ describe("audio manifest and task builder", () => {
       "player_1.m4a",
       "conjunction_and.m4a",
       "player_4.m4a",
+    ]);
+  });
+
+  it("announces the revived player during the day opening", () => {
+    const { room } = startedSpecialRoom();
+    room.round!.phase = "day_announcement_audio";
+    room.round!.latestDeaths = [];
+    room.round!.reviverTarget = 4;
+
+    expect(buildAudioTask(room, 3)?.clips.map((clip) => clip.file)).toEqual([
+      "day_begin.m4a",
+      "night_no_death.m4a",
+      "revived_player_prefix.m4a",
+      "player_4.m4a",
+    ]);
+  });
+
+  it("announces the player taken by the white wolf", () => {
+    const { room } = startedSpecialRoom();
+    room.round!.phase = "white_wolf_result_audio";
+    room.round!.history.push({ type: "white_wolf", day: 1, whiteWolf: 2, target: 5 });
+
+    expect(buildAudioTask(room, 4)?.clips).toEqual([
+      { file: "white_wolf_target_prefix.m4a" },
+      { file: "player_5.m4a" },
     ]);
   });
 

@@ -117,6 +117,9 @@ function buildPhaseAudioTask(room: RoomRecord, sequence: number): AudioTask | nu
           ...(round.latestDeaths.length === 0
             ? (["night_no_death.m4a"] as AudioAssetFile[])
             : deathAnnouncement(round.latestDeaths, playerClip)),
+          ...(round.reviverTarget === null
+            ? []
+            : (["revived_player_prefix.m4a", playerClip(round.reviverTarget)] as AudioAssetFile[])),
         ],
         "announcement",
         true,
@@ -195,6 +198,15 @@ function buildPhaseAudioTask(room: RoomRecord, sequence: number): AudioTask | nu
         round.phaseInstanceId,
         sequence,
         ["vote_end.m4a", "exiled_player_prefix.m4a", playerClip(round.exiledSeat)],
+        "announcement",
+        true,
+      );
+    case "white_wolf_result_audio":
+      if (latestHistory?.type !== "white_wolf") return null;
+      return task(
+        round.phaseInstanceId,
+        sequence,
+        ["white_wolf_target_prefix.m4a", playerClip(latestHistory.target)],
         "announcement",
         true,
       );

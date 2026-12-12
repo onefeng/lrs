@@ -177,7 +177,12 @@ export class RoundMachine {
         this.#settleNight(room);
         break;
       case "day_announcement_audio":
-        this.#beginDeathFollowup(room, "day_speech", round.latestDeaths);
+        if (round.winner !== null) {
+          room.status = "round_ended";
+          this.#enter(room, "round_ended");
+        } else {
+          this.#beginDeathFollowup(room, "day_speech", round.latestDeaths);
+        }
         break;
       case "speech_end_audio":
         this.#continueAfterSpeechEnd(room);
@@ -202,6 +207,14 @@ export class RoundMachine {
           this.#enter(room, "round_ended");
         } else {
           this.#beginDeathFollowup(room, "next_night", round.latestDeaths);
+        }
+        break;
+      case "white_wolf_result_audio":
+        if (round.winner !== null) {
+          room.status = "round_ended";
+          this.#enter(room, "round_ended");
+        } else {
+          this.#startNextNight(room);
         }
         break;
       default:
@@ -234,12 +247,8 @@ export class RoundMachine {
     if (target !== null) {
       const revived = this.#playerBySeat(room, target);
       if (revived.alive) throw new RoundMachineError("INVALID_TARGET");
-      revived.alive = true;
-      revived.skillsDisabled = true;
-      revived.deathCauses = [];
       round.reviverUsed = true;
       round.reviverTarget = target;
-      round.history.push({ type: "revival", night: round.nightNumber, seat: target });
     }
     round.reviverActionSubmitted = true;
     room.version += 1;
@@ -282,12 +291,7 @@ export class RoundMachine {
       target,
     });
     round.winner = this.#resolveWinner(room);
-    if (round.winner !== null) {
-      room.status = "round_ended";
-      this.#enter(room, "round_ended");
-    } else {
-      this.#startNextNight(room);
-    }
+    this.#enter(room, "white_wolf_result_audio");
   }
 
   submitWitchAction(room: RoomRecord, playerId: string, action: WitchAction): void {
@@ -551,8 +555,16 @@ export class RoundMachine {
     });
     round.latestDeaths = settled.newlyDead;
     round.pendingDeaths = [];
+    if (round.reviverTarget !== null) {
+      const revived = this.#playerBySeat(room, round.reviverTarget);
+      revived.alive = true;
+      revived.skillsDisabled = true;
+      revived.deathCauses = [];
+      round.publicDeaths = round.publicDeaths.filter((seat) => seat !== revived.seat);
+      round.history.push({ type: "revival", night: round.nightNumber, seat: revived.seat });
+    }
     round.winner = this.#resolveWinner(room);
-    if (round.winner !== null) {
+    if (round.winner !== null && round.reviverTarget === null) {
       room.status = "round_ended";
       this.#enter(room, "round_ended");
     } else {
@@ -834,7 +846,7 @@ export class RoundMachine {
   }
 
   #beginNightActions(room: RoomRecord): void {
-    if (this.#hasRole(room, "reviver")) {
+    if (this.#hasRole(room, "reviver") && this.#round(room).nightNumber >= 2) {
       this.#enter(room, "reviver_open_audio");
     } else {
       this.#enter(room, "wolves_open_audio");

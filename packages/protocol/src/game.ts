@@ -59,6 +59,7 @@ export const gamePhaseSchema = z.enum([
   "vote_round_2",
   "vote_result_audio",
   "exile_settlement",
+  "white_wolf_result_audio",
   "hunter_action",
   "hunter_result_audio",
   "victory_settlement",
