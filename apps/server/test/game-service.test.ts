@@ -266,6 +266,7 @@ describe("game service", () => {
     const resumed = await service.resume(command(room));
     expect(resumed.ok).toBe(true);
     expect(room.round?.phase).toBe("night_begin_audio");
+    expect(room.audio.errorCode).toBeNull();
     expect(room.audio.currentTask?.taskId).toBe(openingTask.taskId);
     service.dispose();
   });

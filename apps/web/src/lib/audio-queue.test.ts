@@ -117,6 +117,40 @@ describe("judge audio queue", () => {
     expect(callbacks.failed).not.toHaveBeenCalled();
   });
 
+  it("does not report a playback failure when a browser returns another error after abort", async () => {
+    let markAborted!: () => void;
+    const aborted = new Promise<void>((resolve) => {
+      markAborted = resolve;
+    });
+    const callbacks = {
+      received: vi.fn(async () => undefined),
+      completed: vi.fn(async () => undefined),
+      failed: vi.fn(async () => undefined),
+    };
+    const queue = new JudgeAudioQueue(callbacks, async (_file, signal) => {
+      await new Promise<void>((_resolve, reject) => {
+        signal.addEventListener(
+          "abort",
+          () => {
+            markAborted();
+            reject(new DOMException("play interrupted", "NotAllowedError"));
+          },
+          { once: true },
+        );
+      });
+    });
+
+    queue.setEnabled(true);
+    queue.enqueue(task("00000000-0000-4000-8000-000000000009", ["slow.m4a"]));
+    await vi.waitFor(() => expect(callbacks.received).toHaveBeenCalledOnce());
+    queue.setEnabled(false);
+    await aborted;
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(callbacks.failed).not.toHaveBeenCalled();
+    expect(callbacks.completed).not.toHaveBeenCalled();
+  });
+
   it("cancels stale phase audio and continues with the new phase", async () => {
     const completed: string[] = [];
     const callbacks = {

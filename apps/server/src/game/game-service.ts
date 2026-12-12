@@ -152,6 +152,7 @@ export class GameService {
 
   resume(command: ClientCommand): Promise<GameCommandAck> {
     return this.#execute(command, { requirePhase: true }, (room) => {
+      room.audio.errorCode = null;
       this.machine.resume(room);
     });
   }

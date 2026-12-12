@@ -36,13 +36,17 @@ export const useJudgeStore = defineStore("judge", () => {
   let reconnectNoticePending = false;
 
   const audioQueue = new JudgeAudioQueue({
-    received: async (task) => command("audio.received", { taskId: task.taskId }),
+    received: async (task) => {
+      audioError.value = "";
+      await command("audio.received", { taskId: task.taskId });
+    },
     completed: async (task) => {
       try {
         await command("audio.completed", { taskId: task.taskId });
       } catch (cause) {
         if (snapshot.value?.phaseInstanceId === task.phaseInstanceId) throw cause;
       }
+      audioError.value = "";
       if (pendingAudioTask.value?.taskId === task.taskId) pendingAudioTask.value = null;
     },
     failed: async (task, errorCode) => {
@@ -248,6 +252,7 @@ export const useJudgeStore = defineStore("judge", () => {
       if (!ack.ok) throw new Error(ack.error.message);
       if (event === "judge.pause") audioQueue.setEnabled(false);
       if (event === "judge.resume" && audioLeader.value) {
+        audioError.value = "";
         audioQueue.setEnabled(true);
         if (pendingAudioTask.value !== null) audioQueue.enqueue(pendingAudioTask.value);
       }

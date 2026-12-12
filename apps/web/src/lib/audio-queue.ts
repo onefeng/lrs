@@ -92,17 +92,18 @@ export class JudgeAudioQueue {
     if (entry === undefined) return;
     this.#playing = true;
     this.#currentTask = entry.kind === "task" ? entry.task : null;
-    this.#controller = new AbortController();
+    const controller = new AbortController();
+    this.#controller = controller;
     try {
       if (entry.kind === "notice") {
-        await this.playClip(entry.file, this.#controller.signal);
+        await this.playClip(entry.file, controller.signal);
         entry.resolve();
         return;
       }
       const task = entry.task;
       await this.callbacks.received(task);
       for (const clip of task.clips) {
-        await this.playClip(clip.file, this.#controller.signal);
+        await this.playClip(clip.file, controller.signal);
         if (clip.pauseAfterMs !== undefined) await this.wait(clip.pauseAfterMs);
       }
       this.#completedIds.add(task.taskId);
@@ -110,7 +111,10 @@ export class JudgeAudioQueue {
       await this.callbacks.completed(task);
     } catch (error) {
       if (entry.kind === "task") this.#queuedIds.delete(entry.task.taskId);
-      if (error instanceof DOMException && error.name === "AbortError") {
+      if (
+        controller.signal.aborted ||
+        (error instanceof DOMException && error.name === "AbortError")
+      ) {
         this.#enabled = this.#keepEnabledAfterAbort;
         this.#keepEnabledAfterAbort = false;
         if (entry.kind === "notice") entry.reject(error);
