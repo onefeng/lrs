@@ -11,6 +11,7 @@ import {
   resolveVote,
   resolveWitchAction,
   resolveWolfVotes,
+  shuffle,
   speechOrder,
   validateVoteTarget,
   type GamePlayer,
@@ -90,6 +91,8 @@ export class RoundMachine {
       latestDeaths: [],
       lastWordsQueue: [],
       speechQueue: [],
+      previousDayFirst: null,
+      speechPlan: null,
       speechEndContext: null,
       votes: new Map(),
       voteRound: null,
@@ -624,7 +627,13 @@ export class RoundMachine {
 
   #startDaySpeech(room: RoomRecord): void {
     const round = this.#round(room);
-    round.speechQueue = speechOrder(this.#gamePlayers(room));
+    round.speechPlan = speechOrder(
+      this.#gamePlayers(room),
+      round.previousDayFirst,
+      this.randomIndex,
+    );
+    round.speechQueue = [...round.speechPlan.seats];
+    round.previousDayFirst = round.speechQueue[0] ?? null;
     if (round.speechQueue.length === 0) {
       this.#startVote(room, 1);
       return;
@@ -700,7 +709,8 @@ export class RoundMachine {
     }
     if (result.kind === "tie" && round.phase === "vote_round_1") {
       round.tieCandidates = result.seats;
-      round.speechQueue = [...result.seats];
+      round.speechPlan = { direction: "random", seats: shuffle(result.seats, this.randomIndex) };
+      round.speechQueue = [...round.speechPlan.seats];
       this.#enter(room, "vote_result_audio");
       return;
     }
@@ -761,6 +771,7 @@ export class RoundMachine {
     round.latestDeaths = [];
     round.lastWordsQueue = [];
     round.speechQueue = [];
+    round.speechPlan = null;
     round.speechEndContext = null;
     round.votes = new Map();
     round.voteRound = null;

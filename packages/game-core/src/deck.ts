@@ -8,7 +8,11 @@ export function createDeck(gameModeId: GameModeId): Role[] {
 }
 
 export function shuffleDeck(deck: readonly Role[], randomIndex: RandomIndex): Role[] {
-  const shuffled = [...deck];
+  return shuffle(deck, randomIndex);
+}
+
+export function shuffle<T>(items: readonly T[], randomIndex: RandomIndex): T[] {
+  const shuffled = [...items];
 
   for (let index = shuffled.length - 1; index > 0; index -= 1) {
     const swapIndex = randomIndex(index + 1);

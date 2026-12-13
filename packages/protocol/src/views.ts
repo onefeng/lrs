@@ -1,5 +1,10 @@
 import type { Camp, GameCapacity, GameConfig, Role, RoomId, SeatNumber } from "./game.js";
 
+export type SpeechPlan = {
+  seats: SeatNumber[];
+  direction: "clockwise" | "counterclockwise" | "random";
+};
+
 export type PublicPlayerView = {
   seat: SeatNumber;
   remark: string;
@@ -71,6 +76,7 @@ export type JudgeRoomView = PublicRoomView &
     audioError: string | null;
     config: GameConfig;
     winner: Camp | null;
+    speechPlan: SpeechPlan | null;
     currentSpeakerSeat: SeatNumber | null;
     publicDeaths: SeatNumber[];
     history: GameHistoryEntry[];
@@ -118,6 +124,7 @@ export type PlayerRoomView = PublicRoomView &
     deadlineAt: number | null;
     serverNow: number;
     winner: Camp | null;
+    speechPlan: SpeechPlan | null;
     currentSpeakerSeat: SeatNumber | null;
     publicDeaths: SeatNumber[];
     history: GameHistoryEntry[];

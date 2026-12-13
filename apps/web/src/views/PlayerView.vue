@@ -6,6 +6,7 @@ import type { PlayerActionPayload, SeatNumber } from "@lrs/protocol";
 
 import CountdownTimer from "../components/CountdownTimer.vue";
 import GameHistory from "../components/GameHistory.vue";
+import SpeechOrder from "../components/SpeechOrder.vue";
 import IdentityCard from "../components/IdentityCard.vue";
 import { campLabels, phaseLabel, roleColors, roleLabels } from "../lib/game";
 import { usePlayerStore } from "../stores/player";
@@ -643,9 +644,15 @@ async function leave(): Promise<void> {
       </section>
 
       <section v-if="isSpeechPhase" class="card player-card action-card">
-        <p class="eyebrow">发言阶段</p>
+        <p class="eyebrow">{{ state.phase === "last_words" ? "遗言" : "发言阶段" }}</p>
         <h2 v-if="selfIsSpeaker">现在轮到你发言</h2>
         <h2 v-else>请听 {{ seatLabel(state.currentSpeakerSeat!) }}玩家发言</h2>
+        <SpeechOrder
+          v-if="state.speechPlan && state.currentSpeakerSeat"
+          :plan="state.speechPlan"
+          :current="state.currentSpeakerSeat"
+          :self="state.self.seat"
+        />
         <button
           v-if="selfIsSpeaker"
           class="primary-button full-button"

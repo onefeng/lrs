@@ -146,7 +146,16 @@ describe("day and victory rules", () => {
     const deadSeatThree = players.map((player) =>
       player.seat === 3 ? { ...player, alive: false } : player,
     );
-    expect(speechOrder(deadSeatThree)).toEqual([1, 2, 4, 5, 6]);
+    expect(speechOrder(deadSeatThree, null, (limit) => (limit === 2 ? 0 : 2))).toEqual({
+      seats: [4, 5, 6, 1, 2],
+      direction: "clockwise",
+    });
+    expect(speechOrder(deadSeatThree, 1, (limit) => (limit === 2 ? 1 : 0))).toEqual({
+      seats: [2, 1, 6, 5, 4],
+      direction: "counterclockwise",
+    });
+    expect(speechOrder([], null, () => 0).seats).toEqual([]);
+    expect(speechOrder(players.slice(0, 1), 1, () => 0).seats).toEqual([1]);
     expect(resolveVote([2, 2, null, 3])).toEqual({ kind: "exile", seat: 2 });
     expect(resolveVote([2, 3, null, null])).toEqual({ kind: "tie", seats: [2, 3] });
     expect(resolveVote([null, null])).toEqual({ kind: "no_exile" });

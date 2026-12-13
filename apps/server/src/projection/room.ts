@@ -8,6 +8,17 @@ import { visibleWolfTargetForWitch } from "@lrs/game-core";
 
 import type { PlayerRecord, RoomRecord } from "../room/repository.js";
 
+function projectSpeech(room: RoomRecord) {
+  const round = room.round;
+  if (!round || !["day_speech", "tie_speech", "last_words"].includes(round.phase))
+    return { currentSpeakerSeat: null, speechPlan: null };
+  const plan = round.phase === "last_words" ? null : round.speechPlan;
+  return {
+    currentSpeakerSeat: round.speechQueue[0] ?? null,
+    speechPlan: plan ? { ...plan, seats: [...plan.seats] } : null,
+  };
+}
+
 function projectBase(room: RoomRecord): PublicRoomView {
   return {
     roomId: room.roomId,
@@ -39,7 +50,7 @@ export function projectForJudge(room: RoomRecord): JudgeRoomView {
     audioError: room.audio.errorCode,
     config: { ...room.config },
     winner: room.round?.winner ?? null,
-    currentSpeakerSeat: room.round?.speechQueue[0] ?? null,
+    ...projectSpeech(room),
     publicDeaths: [...(room.round?.publicDeaths ?? [])],
     history: projectHistory(room),
     players: [...room.players.values()]
@@ -127,7 +138,7 @@ export function projectForPlayer(room: RoomRecord, player: PlayerRecord): Player
     deadlineAt: round?.phaseDeadlineAt ?? null,
     serverNow: Date.now(),
     winner: round?.winner ?? null,
-    currentSpeakerSeat: round?.speechQueue[0] ?? null,
+    ...projectSpeech(room),
     publicDeaths: [...(round?.publicDeaths ?? [])],
     history: projectHistory(room),
     players: [...room.players.values()]

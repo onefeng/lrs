@@ -562,6 +562,7 @@ describe("round machine", () => {
     expect(room.round?.tieCandidates).toEqual([players[0]!.seat, players[1]!.seat]);
     machine.advanceAudio(room);
     expect(room.round?.phase).toBe("tie_speech");
+    expect(projectForJudge(room).speechPlan).toEqual({ direction: "random", seats: [2, 1] });
     finishSpeechPhase(machine, room, "tie_speech");
     expect(room.round?.phase).toBe("vote_round_2");
 
@@ -578,6 +579,15 @@ describe("round machine", () => {
     machine.advanceAudio(room);
     expect(room.round?.phase).toBe("night_begin_audio");
     expect(players.every((player) => player.alive)).toBe(true);
+    completeNight(machine, room, null);
+    machine.advanceAudio(room);
+    expect(room.round?.speechQueue).toEqual([2, 3, 4, 5, 6, 1]);
+    machine.timeout(room);
+    machine.advanceAudio(room);
+    expect(projectForPlayer(room, players[0]!)).toMatchObject({
+      currentSpeakerSeat: 3,
+      speechPlan: { seats: [2, 3, 4, 5, 6, 1] },
+    });
   });
 
   it("gives an eligible hunter a private timed shot", () => {

@@ -1,4 +1,4 @@
-import type { Camp, GameHistoryEntry, GamePhase, SeatNumber } from "@lrs/protocol";
+import type { Camp, GameHistoryEntry, GamePhase, SeatNumber, SpeechPlan } from "@lrs/protocol";
 import type { PendingDeath, WitchAction, WitchInventory } from "@lrs/game-core";
 
 export type RoundState = {
@@ -31,6 +31,8 @@ export type RoundState = {
   history: GameHistoryEntry[];
   latestDeaths: SeatNumber[];
   lastWordsQueue: SeatNumber[];
+  previousDayFirst: SeatNumber | null;
+  speechPlan: SpeechPlan | null;
   speechQueue: SeatNumber[];
   speechEndContext: "last_words" | "day_speech" | "tie_speech" | null;
   votes: Map<string, SeatNumber | null>;

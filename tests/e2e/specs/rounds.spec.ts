@@ -19,6 +19,20 @@ async function choose(player: PlayerClient, target: number | string, confirm: st
     .click({ timeout: 15000 });
   await button(player.page, confirm).click();
 }
+async function finishDay(players: PlayerClient[]) {
+  const order = players[0]!.page.locator(".speech-order li");
+  await expect(order).toHaveCount(players.length, { timeout: 15000 });
+  const seats = (await order.allTextContents()).map((text) => parseInt(text, 10));
+  expect([...seats].sort()).toEqual(players.map((p) => p.seat).sort());
+  for (const [index, seat] of seats.entries()) {
+    const speaker = players.find((p) => p.seat === seat)!;
+    await expect(speaker.page.locator(".speech-order li[aria-current=step]")).toContainText(
+      seat + "号",
+    );
+    await expect(speaker.page.locator(".speech-order .done")).toHaveCount(index);
+    await button(speaker.page, "结束发言").click();
+  }
+}
 async function identify(players: PlayerClient[]) {
   return Promise.all(
     players.map(async (p) => {
@@ -63,7 +77,7 @@ test("standard night, duplicate votes, exile, victory and rematch", async ({
     await choose(wolf, "空刀", "确认目标");
     await button(find("女巫").page, "不使用药物").click();
     await choose(find("预言家"), wolf.seat, "确认查验");
-    for (const p of players) await button(p.page, "结束发言").click({ timeout: 15000 });
+    await finishDay(players);
     await expect(button(wolf.page, "确认投票")).toBeVisible();
     const token = await wolf.page.evaluate(() => sessionStorage.getItem("lrs.player.resume-token"));
     const socket = io(baseURL!, { auth: { resumeToken: token }, transports: ["websocket"] });
@@ -133,7 +147,7 @@ test("wild child timeout selects a model, then wolves and child lose", async ({
     );
     await button(wolves[0]!.page, "结束发言").click({ timeout: 15000 });
     const alive = players.filter((p) => p !== child && p !== wolves[0]);
-    for (const p of alive) await button(p.page, "结束发言").click();
+    await finishDay(alive);
     await Promise.all(alive.map((p) => choose(p, wolves[1]!.seat, "确认投票")));
     await expect(page.locator(".winner-banner")).toHaveText("好人阵营获胜");
   } finally {
