@@ -663,3 +663,16 @@ select:focus-visible {
     padding: 10px;
   }
 }
+
+.mini-seat .countdown,
+.seat-card .countdown {
+  display: block;
+  min-width: 0;
+  margin-top: 4px;
+  padding: 2px;
+  font-size: 0.9rem;
+}
+.mini-seat .countdown::after,
+.seat-card .countdown::after {
+  content: " 后释放";
+}

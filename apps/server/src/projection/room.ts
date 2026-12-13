@@ -60,6 +60,7 @@ export function projectForJudge(room: RoomRecord): JudgeRoomView {
         remark: player.remark,
         online: player.online,
         ready: player.ready,
+        ...(player.releaseAt === null ? {} : { releaseAt: player.releaseAt }),
         alive: player.alive,
         ...(revealRoles && player.role !== null ? { role: player.role } : {}),
       })),
@@ -149,6 +150,7 @@ export function projectForPlayer(room: RoomRecord, player: PlayerRecord): Player
         alive: candidate.alive,
         online: candidate.online,
         ready: candidate.ready,
+        ...(candidate.releaseAt === null ? {} : { releaseAt: candidate.releaseAt }),
         ...(revealRoles && candidate.role !== null ? { role: candidate.role } : {}),
       })),
   };

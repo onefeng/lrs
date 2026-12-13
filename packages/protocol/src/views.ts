@@ -15,6 +15,7 @@ export type PublicPlayerView = {
 export type JudgePlayerView = PublicPlayerView & {
   online: boolean;
   ready: boolean;
+  releaseAt?: number;
 };
 
 export type PublicRoomView = {
@@ -23,6 +24,13 @@ export type PublicRoomView = {
   capacity: GameCapacity;
   occupied: number;
   version: number;
+};
+
+export type RoomAvailability = PublicRoomView & {
+  instanceId: string;
+  online: number;
+  nextReleaseAt: number | null;
+  serverNow: number;
 };
 
 export type NightHistoryEntry = {

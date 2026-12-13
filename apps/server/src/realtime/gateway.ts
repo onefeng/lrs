@@ -249,7 +249,17 @@ export class RealtimeGateway {
       void this.#handle(app, acknowledge, async () => {
         const command = clientCommandSchema.parse(raw);
         const action = playerActionPayloadSchema.parse(command.payload);
-        return this.games.submitAction(playerId, command, action);
+        const result = await this.games.submitAction(playerId, command, action);
+        if (
+          result.ok &&
+          action.type === "leave" &&
+          !this.rooms.getActive()?.players.has(playerId)
+        ) {
+          socket
+            .to(this.#playerRoom(playerId))
+            .emit("player.kicked", { message: "已在其他页面退出房间" });
+        }
+        return result;
       });
     });
   }

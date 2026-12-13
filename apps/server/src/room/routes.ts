@@ -2,6 +2,7 @@ import type { FastifyInstance } from "fastify";
 
 import {
   createRoomSchema,
+  type RoomAvailability,
   joinRoomSchema,
   kickPlayerParamsSchema,
   rebuildRoomSchema,
@@ -58,9 +59,35 @@ export async function registerRoomRoutes(
     }
   });
 
+  app.get("/api/v1/rooms/:roomId/availability", async (request, reply) => {
+    reply.header("cache-control", "no-store");
+    const { roomId } = joinRoomSchema.parse(request.params);
+    const room = rooms.find(roomId);
+    if (!room)
+      return reply.status(404).send({
+        ok: false,
+        error: { code: "ROOM_NOT_FOUND", message: roomErrorMessages.ROOM_NOT_FOUND },
+      });
+    const players = [...room.players.values()];
+    const deadlines = players.flatMap((p) => (p.releaseAt === null ? [] : [p.releaseAt]));
+    return {
+      ok: true,
+      data: {
+        ...projectForAnonymous(room),
+        instanceId: room.instanceId,
+        online: players.filter((p) => p.online).length,
+        nextReleaseAt: deadlines.length ? Math.min(...deadlines) : null,
+        serverNow: Date.now(),
+      } satisfies RoomAvailability,
+    };
+  });
+
   app.post("/api/v1/rooms/:roomId/join", async (request, reply) => {
     const params = joinRoomSchema.parse(request.params);
     try {
+      const instance = request.headers["x-room-instance"];
+      if (instance !== undefined && rooms.find(params.roomId)?.instanceId !== instance)
+        throw new RoomRepositoryError("ROOM_CLOSED");
       const joined = rooms.join(params.roomId);
       const room = rooms.find(params.roomId);
       if (room !== null) onRoomChanged(room);

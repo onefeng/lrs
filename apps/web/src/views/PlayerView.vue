@@ -109,6 +109,7 @@ async function submitWitch(
 }
 
 async function leave(): Promise<void> {
+  if (!window.confirm("确定退出房间吗？退出后将立即释放你的座位。")) return;
   try {
     await player.submit({ type: "leave" });
     await router.replace("/join");
@@ -205,8 +206,12 @@ async function leave(): Promise<void> {
             class="mini-seat"
             :class="{ dead: !p.online }"
             >{{ p.seat }}号 {{ p.remark }} ·
-            {{ !p.online ? "离线" : p.ready ? "已准备" : "未准备" }}</span
-          >
+            {{ !p.online ? "离线" : p.ready ? "已准备" : "未准备" }}
+            <CountdownTimer
+              v-if="p.releaseAt"
+              :deadline-at="p.releaseAt"
+              :server-now="state.serverNow"
+          /></span>
         </div>
         <button
           class="primary-button full-button"
@@ -798,6 +803,14 @@ async function leave(): Promise<void> {
         </button>
       </section>
 
+      <button
+        v-if="state.status === 'waiting'"
+        class="ghost-button full-button"
+        :disabled="player.submitting || !player.connected"
+        @click="leave"
+      >
+        退出房间并释放座位
+      </button>
       <GameHistory :history="state.history" />
 
       <section class="card player-card public-board">
@@ -809,8 +822,12 @@ async function leave(): Promise<void> {
             class="mini-seat"
             :class="{ dead: !item.alive }"
             >{{ item.seat }}号<span v-if="item.remark"> · {{ item.remark }}</span> ·
-            {{ item.alive ? "存活" : "出局" }}</span
-          >
+            {{ item.releaseAt ? "离线" : item.alive ? "存活" : "出局" }}
+            <CountdownTimer
+              v-if="item.releaseAt"
+              :deadline-at="item.releaseAt"
+              :server-now="state.serverNow"
+          /></span>
         </div>
       </section>
     </section>

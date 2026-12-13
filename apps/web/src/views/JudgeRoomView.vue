@@ -430,6 +430,12 @@ async function logout(): Promise<void> {
                       ? "在线"
                       : "离线"
                   }}
+                  <CountdownTimer
+                    :deadline-at="
+                      judge.snapshot.players.find((p) => p.seat === seat)?.releaseAt ?? null
+                    "
+                    :server-now="judge.snapshot.serverNow"
+                  />
                 </span>
                 <span
                   v-if="

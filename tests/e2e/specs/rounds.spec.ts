@@ -79,7 +79,7 @@ test("standard night, duplicate votes, exile, victory and rematch", async ({
     await choose(find("预言家"), wolf.seat, "确认查验");
     await finishDay(players);
     await expect(button(wolf.page, "确认投票")).toBeVisible();
-    const token = await wolf.page.evaluate(() => sessionStorage.getItem("lrs.player.resume-token"));
+    const token = await wolf.page.evaluate(() => localStorage.getItem("lrs.player.resume-token"));
     const socket = io(baseURL!, { auth: { resumeToken: token }, transports: ["websocket"] });
     try {
       const state = await snapshot(page);

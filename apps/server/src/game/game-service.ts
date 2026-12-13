@@ -34,6 +34,7 @@ type RoomRuntime = {
   scheduler: DeadlineScheduler;
   reminderScheduler: DeadlineScheduler;
   startScheduler: DeadlineScheduler;
+  releaseScheduler: DeadlineScheduler;
 };
 
 type ExecuteOptions = {
@@ -115,7 +116,41 @@ export class GameService {
     );
   }
 
+  #scheduleReleases(room: RoomRecord): void {
+    const runtime = this.#runtime(room.roomId);
+    runtime.releaseScheduler.cancel();
+    const grace =
+      room.status === "waiting" ? 30_000 : room.status === "round_ended" ? 60_000 : null;
+    const now = Date.now();
+    let earliest = Infinity;
+    for (const player of room.players.values()) {
+      if (grace === null || player.online) {
+        player.releaseAt = null;
+        continue;
+      }
+      player.releaseAt ??= now + grace;
+      earliest = Math.min(earliest, player.releaseAt);
+    }
+    if (!Number.isFinite(earliest)) return;
+    runtime.releaseScheduler.schedule(earliest, () => {
+      void runtime.queue.enqueue(() => {
+        if (
+          this.rooms.getActive() !== room ||
+          (room.status !== "waiting" && room.status !== "round_ended")
+        )
+          return;
+        const now = Date.now();
+        for (const player of room.players.values()) {
+          if (!player.online && player.releaseAt !== null && player.releaseAt <= now)
+            this.rooms.leave(room.roomId, player.id);
+        }
+        this.#broadcast(room);
+      });
+    });
+  }
+
   syncHosting(room: RoomRecord): void {
+    this.#scheduleReleases(room);
     const runtime = this.#runtime(room.roomId);
     if (room.status === "playing" && room.config.audioSeats.length) {
       if (!room.speakerSeat && room.round?.phase !== "paused") {
@@ -235,7 +270,7 @@ export class GameService {
     return this.#execute(
       command,
       action.type === "remark" ||
-        (action.type === "ready" &&
+        ((action.type === "ready" || action.type === "leave") &&
           command.phaseInstanceId === undefined &&
           this.rooms.find(command.roomId)?.status === "waiting")
         ? { allowVersionDrift: true }
@@ -279,9 +314,10 @@ export class GameService {
             this.machine.setReady(room, playerId, action.ready);
             break;
           case "leave":
-            if (room.status !== "round_ended") throw new RoundMachineError("INVALID_PHASE");
+            if (room.status !== "round_ended" && room.status !== "waiting")
+              throw new RoundMachineError("INVALID_PHASE");
             if (!room.players.has(playerId)) throw new RoundMachineError("FORBIDDEN_ACTION");
-            this.rooms.leaveAfterRound(room.roomId, playerId);
+            this.rooms.leave(room.roomId, playerId);
             break;
         }
       },
@@ -293,6 +329,7 @@ export class GameService {
       runtime.scheduler.cancel();
       runtime.reminderScheduler.cancel();
       runtime.startScheduler.cancel();
+      runtime.releaseScheduler.cancel();
     }
     this.#runtimes.clear();
   }
@@ -414,6 +451,7 @@ export class GameService {
         scheduler: this.schedulerFactory(),
         reminderScheduler: this.schedulerFactory(),
         startScheduler: this.schedulerFactory(),
+        releaseScheduler: this.schedulerFactory(),
       };
       this.#runtimes.set(roomId, runtime);
     }

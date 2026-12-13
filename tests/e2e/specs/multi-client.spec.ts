@@ -64,3 +64,46 @@ test.describe("judge and isolated player clients", () => {
     }
   });
 });
+
+test("restores a closed tab, cancels readiness and lets a waiting browser claim an expired seat", async ({
+  page,
+  browser,
+}) => {
+  await loginJudge(page);
+  await createRoom(page, "42", "standard_5", "auto");
+  const players = await joinPlayers(browser, "42", 5);
+  const guest = await browser.newContext();
+  try {
+    const first = players[0]!;
+    await first.page.getByRole("button", { name: "我已准备" }).click();
+    await expect(first.page.getByRole("button", { name: "取消准备" })).toBeVisible();
+    await first.page.close();
+    const seat = page.locator(".seat-card").first();
+    await expect(seat).toContainText("离线");
+    const back = await first.context.newPage();
+    await back.goto("/join");
+    await expect(back.getByRole("heading", { name: "1 号玩家" })).toBeVisible();
+    await expect(back.getByRole("button", { name: "我已准备" })).toBeVisible();
+    back.once("dialog", (dialog) => dialog.accept());
+    await back.getByRole("button", { name: "退出房间并释放座位" }).click();
+    await expect(back).toHaveURL(/\/join$/);
+    await expect(seat).toContainText("等待加入");
+    await back.getByLabel("两位数房间号").fill("42");
+    await back.getByRole("button", { name: "加入房间" }).click();
+    await expect(back).toHaveURL(/\/play$/);
+    await back.close();
+    await expect(seat).toContainText("离线");
+    const waiting = await guest.newPage();
+    await waiting.goto("/join");
+    await waiting.getByLabel("两位数房间号").fill("42");
+    await waiting.getByRole("button", { name: "加入房间" }).click();
+    await waiting.getByRole("button", { name: "自动等待加入" }).click();
+    await expect(waiting.getByRole("heading", { name: "1 号玩家" })).toBeVisible({
+      timeout: 38000,
+    });
+    await expect(waiting.getByRole("button", { name: "启用语音" })).toBeVisible();
+  } finally {
+    await guest.close();
+    await closePlayers(players);
+  }
+});

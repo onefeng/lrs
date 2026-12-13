@@ -20,6 +20,7 @@ export type PlayerRecord = {
   resumeTokenHash: string;
   online: boolean;
   ready: boolean;
+  releaseAt: number | null;
   role: Role | null;
   alive: boolean;
   skillsDisabled: boolean;
@@ -28,6 +29,7 @@ export type PlayerRecord = {
 
 export type RoomRecord = {
   roomId: RoomId;
+  instanceId: string;
   status: "waiting" | "playing" | "round_ended" | "closed";
   capacity: GameCapacity;
   config: GameConfig;
@@ -63,6 +65,7 @@ export class RoomRepository {
     const room: RoomRecord = {
       roomId,
       status: "waiting",
+      instanceId: randomUUID(),
       capacity: GAME_MODE_DEFINITIONS[config.gameModeId].capacity,
       config,
       version: 0,
@@ -124,6 +127,7 @@ export class RoomRepository {
       resumeTokenHash: hashToken(resumeToken),
       online: false,
       ready: false,
+      releaseAt: null,
       role: null,
       alive: true,
       skillsDisabled: false,
@@ -151,6 +155,8 @@ export class RoomRepository {
       return room ?? null;
     }
     player.online = online;
+    player.releaseAt = null;
+    if (!online) player.ready = false;
     room.version += 1;
     return room;
   }
@@ -168,10 +174,11 @@ export class RoomRepository {
     return room;
   }
 
-  leaveAfterRound(roomId: RoomId, playerId: string): RoomRecord {
+  leave(roomId: RoomId, playerId: string): RoomRecord {
     const room = this.find(roomId);
     if (room === null) throw new RoomRepositoryError("ROOM_NOT_FOUND");
-    if (room.status !== "round_ended") throw new RoomRepositoryError("ROOM_ALREADY_STARTED");
+    if (room.status !== "round_ended" && room.status !== "waiting")
+      throw new RoomRepositoryError("ROOM_ALREADY_STARTED");
     if (room.players.delete(playerId)) room.version += 1;
     return room;
   }

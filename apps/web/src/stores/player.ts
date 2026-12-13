@@ -27,7 +27,13 @@ type JoinResult = { roomId: RoomId; seat: SeatNumber; resumeToken: string };
 type CommandAck = { ok: true; data: unknown } | { ok: false; error: ApiError };
 
 export const usePlayerStore = defineStore("player", () => {
-  const resumeToken = ref(sessionStorage.getItem(TOKEN_KEY));
+  const resumeToken = ref(localStorage.getItem(TOKEN_KEY) ?? sessionStorage.getItem(TOKEN_KEY));
+  if (resumeToken.value) localStorage.setItem(TOKEN_KEY, resumeToken.value);
+  sessionStorage.removeItem(TOKEN_KEY);
+  window.addEventListener("storage", (event) => {
+    if (event.key === TOKEN_KEY && resumeToken.value && event.newValue !== resumeToken.value)
+      clearSession();
+  });
   const snapshot = ref<PlayerRoomView | null>(null);
   const connected = ref(false);
   const connecting = ref(false);
@@ -83,6 +89,7 @@ export const usePlayerStore = defineStore("player", () => {
   const hasSession = computed(() => resumeToken.value !== null);
 
   async function restore(): Promise<boolean> {
+    resumeToken.value = localStorage.getItem(TOKEN_KEY);
     if (resumeToken.value === null) return false;
     try {
       const session = await apiRequest<SessionView>("/api/v1/session", {
@@ -100,13 +107,23 @@ export const usePlayerStore = defineStore("player", () => {
     }
   }
 
-  async function join(roomId: string): Promise<void> {
+  async function join(roomId: string, instanceId?: string): Promise<void> {
+    const claim = async () => {
+      if (await restore()) return;
+      if (resumeToken.value) throw new Error("暂时无法验证原座位，请重试");
+      await claimSeat(roomId, instanceId);
+    };
+    if (navigator.locks) await navigator.locks.request(TOKEN_KEY, claim);
+    else await claim();
+  }
+  async function claimSeat(roomId: string, instanceId?: string): Promise<void> {
     error.value = "";
     const joined = await apiRequest<JoinResult>(`/api/v1/rooms/${roomId}/join`, {
       method: "POST",
+      ...(instanceId ? { headers: { "x-room-instance": instanceId } } : {}),
     });
     resumeToken.value = joined.resumeToken;
-    sessionStorage.setItem(TOKEN_KEY, joined.resumeToken);
+    localStorage.setItem(TOKEN_KEY, joined.resumeToken);
     connect();
   }
 
@@ -189,7 +206,10 @@ export const usePlayerStore = defineStore("player", () => {
       socket === null ||
       !connected.value ||
       state === null ||
-      (state.phaseInstanceId === null && payload.type !== "remark" && payload.type !== "ready")
+      (state.phaseInstanceId === null &&
+        payload.type !== "remark" &&
+        payload.type !== "ready" &&
+        payload.type !== "leave")
     ) {
       throw new Error("连接尚未就绪，请稍后重试");
     }
@@ -223,8 +243,8 @@ export const usePlayerStore = defineStore("player", () => {
     connecting.value = false;
     connected.value = false;
     snapshot.value = null;
+    if (localStorage.getItem(TOKEN_KEY) === resumeToken.value) localStorage.removeItem(TOKEN_KEY);
     resumeToken.value = null;
-    sessionStorage.removeItem(TOKEN_KEY);
   }
 
   return {

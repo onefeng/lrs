@@ -335,3 +335,40 @@ it("requires five uninterrupted seconds of readiness, presence and audio on ever
   expect(room.round?.roundNumber).toBe(2);
   service.dispose();
 });
+
+it("reclaims offline seats only outside play and resets the grace period after reconnect", async () => {
+  vi.useFakeTimers();
+  const { rooms, room } = createRoom({ full: false });
+  const service = deterministicService(rooms);
+  service.setBroadcaster((current) => service.syncHosting(current));
+  const join = rooms.join(room.roomId);
+  const player = rooms.findPlayerByToken(join.resumeToken)!.player;
+  const online = (value: boolean) => {
+    rooms.setPlayerOnline(room.roomId, player.id, value);
+    service.syncHosting(room);
+  };
+  online(true);
+  player.ready = true;
+  online(false);
+  expect(player.ready).toBe(false);
+  await vi.advanceTimersByTimeAsync(29999);
+  online(true);
+  await vi.advanceTimersByTimeAsync(30001);
+  expect(rooms.findPlayerByToken(join.resumeToken)).not.toBeNull();
+  online(false);
+  await vi.advanceTimersByTimeAsync(30000);
+  expect(rooms.findPlayerByToken(join.resumeToken)).toBeNull();
+  expect(rooms.join(room.roomId).seat).toBe(join.seat);
+  service.syncHosting(room);
+  room.status = "playing";
+  service.syncHosting(room);
+  await vi.advanceTimersByTimeAsync(90000);
+  expect(room.players.size).toBe(1);
+  room.status = "round_ended";
+  service.syncHosting(room);
+  await vi.advanceTimersByTimeAsync(59999);
+  expect(room.players.size).toBe(1);
+  await vi.advanceTimersByTimeAsync(1);
+  expect(room.players.size).toBe(0);
+  service.dispose();
+});
