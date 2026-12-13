@@ -26,6 +26,10 @@ export function projectForJudge(room: RoomRecord): JudgeRoomView {
   const revealRoles = room.status === "round_ended";
   return {
     ...projectBase(room),
+    hosting: room.config.hosting,
+    audioSeats: [...room.config.audioSeats],
+    speakerSeat: room.speakerSeat,
+    startAt: room.startAt,
     phase: room.round?.phase ?? null,
     phaseInstanceId: room.round?.phaseInstanceId ?? null,
     deadlineAt: room.round?.phaseDeadlineAt ?? null,
@@ -56,6 +60,10 @@ export function projectForPlayer(room: RoomRecord, player: PlayerRecord): Player
   const revealRoles = room.status === "round_ended";
   return {
     ...projectBase(room),
+    hosting: room.config.hosting,
+    audioSeats: [...room.config.audioSeats],
+    speakerSeat: room.speakerSeat,
+    startAt: room.startAt,
     self: {
       seat: player.seat,
       remark: player.remark,
@@ -128,6 +136,8 @@ export function projectForPlayer(room: RoomRecord, player: PlayerRecord): Player
         seat: candidate.seat,
         remark: candidate.remark,
         alive: candidate.alive,
+        online: candidate.online,
+        ready: candidate.ready,
         ...(revealRoles && candidate.role !== null ? { role: candidate.role } : {}),
       })),
   };

@@ -5,6 +5,7 @@ import { useRouter } from "vue-router";
 import type { GameConfig, GameModeId, Role, RoomId, SeatNumber } from "@lrs/protocol";
 import { GAME_MODE_DEFINITIONS } from "@lrs/protocol/game-catalog";
 
+import HostingSettings from "../components/HostingSettings.vue";
 import CountdownTimer from "../components/CountdownTimer.vue";
 import { campLabels, phaseLabel, roleLabels } from "../lib/game";
 import { useJudgeStore } from "../stores/judge";
@@ -21,6 +22,8 @@ const roomId = ref("42");
 const gameModeId = ref<GameModeId>("standard_5");
 const gameModeIds = Object.keys(GAME_MODE_DEFINITIONS) as GameModeId[];
 const config = reactive({
+  hosting: "auto" as GameConfig["hosting"],
+  audioSeats: [1, 2] as SeatNumber[],
   lastWordsMode: "standard" as GameConfig["lastWordsMode"],
   wolvesActionSeconds: 60,
   witchActionSeconds: 60,
@@ -30,6 +33,11 @@ const config = reactive({
   hunterActionSeconds: 30,
   speechSeconds: 120,
   voteSeconds: 30,
+});
+const capacity = computed(() => GAME_MODE_DEFINITIONS[gameModeId.value].capacity);
+watch(capacity, (limit) => {
+  config.audioSeats = config.audioSeats.filter((seat) => seat <= limit);
+  if (config.hosting === "auto" && !config.audioSeats.length) config.audioSeats = [1];
 });
 const localError = ref("");
 const pageVisible = ref(document.visibilityState === "visible");
@@ -46,9 +54,17 @@ const canStart = computed(() => {
 
 watch(
   () => judge.snapshot,
-  (room) => {
-    if (room === null) return;
+  (room, previous) => {
+    if (
+      room === null ||
+      (previous?.roomId === room.roomId &&
+        JSON.stringify(previous.config) === JSON.stringify(room.config))
+    )
+      return;
+
     roomId.value = room.roomId;
+    config.hosting = room.config.hosting;
+    config.audioSeats = [...room.config.audioSeats];
     gameModeId.value = room.config.gameModeId;
     config.lastWordsMode = room.config.lastWordsMode;
     config.wolvesActionSeconds = room.config.wolvesActionSeconds;
@@ -219,6 +235,11 @@ async function logout(): Promise<void> {
       <p class="eyebrow">创建房间</p>
       <h2>配置本场游戏</h2>
       <div class="form-grid">
+        <HostingSettings
+          v-model:hosting="config.hosting"
+          v-model:seats="config.audioSeats"
+          :capacity="capacity"
+        />
         <label class="field">
           <span>房间号</span>
           <input v-model="roomId" inputmode="numeric" maxlength="2" />
@@ -285,7 +306,7 @@ async function logout(): Promise<void> {
               <h2>{{ phaseLabel(judge.snapshot.phase) }}</h2>
             </div>
             <CountdownTimer
-              :deadline-at="judge.snapshot.deadlineAt"
+              :deadline-at="judge.snapshot.startAt ?? judge.snapshot.deadlineAt"
               :server-now="judge.snapshot.serverNow"
             />
           </div>
@@ -294,9 +315,14 @@ async function logout(): Promise<void> {
           </p>
           <div class="control-row">
             <button
+              v-if="judge.snapshot.hosting === 'manual'"
               class="primary-button"
               type="button"
-              :disabled="!canStart || judge.submitting"
+              :disabled="
+                !canStart ||
+                judge.submitting ||
+                (!!judge.snapshot.audioSeats.length && !judge.snapshot.speakerSeat)
+              "
               @click="send('judge.game_start')"
             >
               {{ judge.snapshot.status === "round_ended" ? "开始下一局" : "开始游戏" }}
@@ -320,7 +346,28 @@ async function logout(): Promise<void> {
               继续
             </button>
           </div>
-          <div class="audio-readiness">
+          <div v-if="judge.snapshot.audioSeats.length" class="audio-readiness">
+            <div>
+              <strong
+                >{{ judge.snapshot.hosting === "auto" ? "自动主持" : "真人法官" }} ·
+                {{
+                  judge.snapshot.speakerSeat
+                    ? judge.snapshot.speakerSeat + " 号播放"
+                    : "等待玩家启用语音"
+                }}</strong
+              >
+              <p>播放顺序 {{ judge.snapshot.audioSeats.join(" → ") }} 号</p>
+              <p v-if="judge.snapshot.hosting === 'auto'">
+                {{
+                  judge.snapshot.startAt
+                    ? "游戏即将开始"
+                    : "满员、全员在线并准备好后，5 秒自动开局。可关闭本页。"
+                }}
+              </p>
+              <a class="secondary-button" href="/join">进入玩家端</a>
+            </div>
+          </div>
+          <div v-else class="audio-readiness">
             <div>
               <strong>法官语音</strong>
               <p>{{ judge.audioLeader ? "语音播放已自动开启" : "等待当前设备成为语音主连接" }}</p>
@@ -346,7 +393,13 @@ async function logout(): Promise<void> {
               <p class="eyebrow">座位状态</p>
               <h2>{{ judge.snapshot.occupied }} / {{ judge.snapshot.capacity }}</h2>
             </div>
-            <span v-if="judge.snapshot.status === 'round_ended'" class="muted">
+            <span
+              v-if="
+                judge.snapshot.status === 'round_ended' ||
+                (judge.snapshot.hosting === 'auto' && judge.snapshot.status === 'waiting')
+              "
+              class="muted"
+            >
               已准备 {{ judge.snapshot.players.filter((player) => player.ready).length }} 人
             </span>
           </div>
@@ -378,7 +431,12 @@ async function logout(): Promise<void> {
                       : "离线"
                   }}
                 </span>
-                <span v-if="judge.snapshot.status === 'round_ended'">
+                <span
+                  v-if="
+                    judge.snapshot.status === 'round_ended' ||
+                    (judge.snapshot.hosting === 'auto' && judge.snapshot.status === 'waiting')
+                  "
+                >
                   {{
                     judge.snapshot.players.find((player) => player.seat === seat)?.ready
                       ? "已准备"
@@ -396,7 +454,7 @@ async function logout(): Promise<void> {
                   身份：{{ roleLabels[revealedRole(seat)!] }}
                 </span>
                 <button
-                  v-if="judge.snapshot.status === 'playing'"
+                  v-if="judge.snapshot.status === 'playing' && judge.snapshot.hosting === 'manual'"
                   class="ghost-button seat-role-button"
                   type="button"
                   :disabled="judge.submitting"
@@ -427,6 +485,11 @@ async function logout(): Promise<void> {
           <details class="rebuild-settings">
             <summary>设置重建参数</summary>
             <div class="form-grid">
+              <HostingSettings
+                v-model:hosting="config.hosting"
+                v-model:seats="config.audioSeats"
+                :capacity="capacity"
+              />
               <label class="field compact-field">
                 <span>新房间号</span>
                 <input v-model="roomId" inputmode="numeric" maxlength="2" />

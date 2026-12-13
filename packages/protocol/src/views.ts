@@ -54,64 +54,72 @@ export type WhiteWolfHistoryEntry = {
 export type GameHistoryEntry =
   NightHistoryEntry | VoteHistoryEntry | RevivalHistoryEntry | WhiteWolfHistoryEntry;
 
-export type JudgeRoomView = PublicRoomView & {
-  phase: string | null;
-  phaseInstanceId: string | null;
-  deadlineAt: number | null;
-  serverNow: number;
-  paused: boolean;
-  audioTaskPending: boolean;
-  audioError: string | null;
-  config: GameConfig;
-  winner: Camp | null;
-  currentSpeakerSeat: SeatNumber | null;
-  publicDeaths: SeatNumber[];
-  history: GameHistoryEntry[];
-  players: JudgePlayerView[];
+type HostingView = {
+  hosting: GameConfig["hosting"];
+  audioSeats: SeatNumber[];
+  speakerSeat: SeatNumber | null;
+  startAt: number | null;
 };
-
-export type PlayerRoomView = PublicRoomView & {
-  self: {
-    seat: SeatNumber;
-    remark: string;
-    online: boolean;
-    ready: boolean;
-    role: Role | null;
-    alive: boolean;
-    skillsDisabled: boolean;
-    actionSubmitted: boolean;
-    selectedTarget: SeatNumber | null;
-    selectableTargets: SeatNumber[];
-    seerResult: Camp | null;
-    wildChild: {
-      modelSeat: SeatNumber | null;
-      turned: boolean;
-    } | null;
-    fox: {
-      successfulReversals: number;
-      canReverse: boolean;
-    } | null;
-    reviver: {
-      available: boolean;
-    } | null;
-    whiteWolf: {
-      canExplode: boolean;
-      targets: SeatNumber[];
-    } | null;
-    witch: {
-      antidoteAvailable: boolean;
-      poisonAvailable: boolean;
-      wolfTarget: SeatNumber | null;
-      lastAction: "none" | "antidote" | "poison" | null;
-    } | null;
+export type JudgeRoomView = PublicRoomView &
+  HostingView & {
+    phase: string | null;
+    phaseInstanceId: string | null;
+    deadlineAt: number | null;
+    serverNow: number;
+    paused: boolean;
+    audioTaskPending: boolean;
+    audioError: string | null;
+    config: GameConfig;
+    winner: Camp | null;
+    currentSpeakerSeat: SeatNumber | null;
+    publicDeaths: SeatNumber[];
+    history: GameHistoryEntry[];
+    players: JudgePlayerView[];
   };
-  phase: string | null;
-  phaseInstanceId: string | null;
-  deadlineAt: number | null;
-  serverNow: number;
-  winner: Camp | null;
-  currentSpeakerSeat: SeatNumber | null;
-  publicDeaths: SeatNumber[];
-  history: GameHistoryEntry[];
-  players: PublicPlayerView[];
-};
+
+export type PlayerRoomView = PublicRoomView &
+  HostingView & {
+    self: {
+      seat: SeatNumber;
+      remark: string;
+      online: boolean;
+      ready: boolean;
+      role: Role | null;
+      alive: boolean;
+      skillsDisabled: boolean;
+      actionSubmitted: boolean;
+      selectedTarget: SeatNumber | null;
+      selectableTargets: SeatNumber[];
+      seerResult: Camp | null;
+      wildChild: {
+        modelSeat: SeatNumber | null;
+        turned: boolean;
+      } | null;
+      fox: {
+        successfulReversals: number;
+        canReverse: boolean;
+      } | null;
+      reviver: {
+        available: boolean;
+      } | null;
+      whiteWolf: {
+        canExplode: boolean;
+        targets: SeatNumber[];
+      } | null;
+      witch: {
+        antidoteAvailable: boolean;
+        poisonAvailable: boolean;
+        wolfTarget: SeatNumber | null;
+        lastAction: "none" | "antidote" | "poison" | null;
+      } | null;
+    };
+    phase: string | null;
+    phaseInstanceId: string | null;
+    deadlineAt: number | null;
+    serverNow: number;
+    winner: Camp | null;
+    currentSpeakerSeat: SeatNumber | null;
+    publicDeaths: SeatNumber[];
+    history: GameHistoryEntry[];
+    players: JudgePlayerView[];
+  };

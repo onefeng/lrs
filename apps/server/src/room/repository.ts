@@ -34,6 +34,9 @@ export type RoomRecord = {
   version: number;
   players: Map<string, PlayerRecord>;
   round: RoundState | null;
+  startAt: number | null;
+  speakerSeat: SeatNumber | null;
+  waitingForAudio: boolean;
   audio: {
     sequence: number;
     currentTask: AudioTask | null;
@@ -65,6 +68,9 @@ export class RoomRepository {
       version: 0,
       players: new Map(),
       round: null,
+      startAt: null,
+      speakerSeat: null,
+      waitingForAudio: false,
       audio: {
         sequence: 0,
         currentTask: null,

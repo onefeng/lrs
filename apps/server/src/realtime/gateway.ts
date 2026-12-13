@@ -30,6 +30,7 @@ export class RealtimeGateway {
   readonly #io: SocketServer;
   readonly #judgeConnections = new Map<string, string>();
   readonly #playerConnections = new Map<string, number>();
+  readonly #enabledPlayers = new Map<string, string>();
   #audioLeaderId: string | null = null;
 
   constructor(
@@ -48,21 +49,60 @@ export class RealtimeGateway {
     });
   }
 
+  #electSpeaker(room: RoomRecord): void {
+    const seats = room.config.audioSeats;
+    let next: string | null = null;
+    let seat: RoomRecord["speakerSeat"] = null;
+    if (!seats.length) {
+      for (const [id, token] of this.#judgeConnections) {
+        if (this.sessions.has(token)) {
+          next = id;
+          break;
+        }
+      }
+    } else {
+      const eligible = [...this.#enabledPlayers].flatMap(([id, playerId]) => {
+        const player = room.players.get(playerId);
+        return player?.online ? [{ id, seat: player.seat }] : [];
+      });
+      const current = eligible.find((candidate) => candidate.id === this.#audioLeaderId);
+      const preferred = seats
+        .map((n) => eligible.find((candidate) => candidate.seat === n))
+        .find(Boolean);
+      const emergency = room.waitingForAudio ? eligible[0] : undefined;
+      const selected = room.status === "playing" ? (current ?? preferred ?? emergency) : preferred;
+      next = selected?.id ?? null;
+      seat = selected?.seat ?? null;
+    }
+    if (this.#audioLeaderId !== next) {
+      if (this.#audioLeaderId)
+        this.#io.sockets.sockets.get(this.#audioLeaderId)?.emit("audio.leader", { active: false });
+      this.#audioLeaderId = next;
+      if (next) this.#io.sockets.sockets.get(next)?.emit("audio.leader", { active: true });
+    }
+    if (room.speakerSeat !== seat) {
+      room.speakerSeat = seat;
+      room.version++;
+    }
+    this.games.syncHosting(room);
+  }
+
   broadcastRoom(room: RoomRecord): void {
+    this.#electSpeaker(room);
     for (const socketId of this.#judgeConnections.keys()) {
       const socket = this.#io.sockets.sockets.get(socketId);
       if (socket !== undefined) void socket.join(this.#judgeRoom(room.roomId));
     }
     this.#io.to(this.#judgeRoom(room.roomId)).emit("state.snapshot", projectForJudge(room));
-    const audioLeader =
-      this.#audioLeaderId === null ? undefined : this.#io.sockets.sockets.get(this.#audioLeaderId);
-    if (audioLeader !== undefined && room.audio.currentTask !== null) {
-      audioLeader.emit("audio.task", room.audio.currentTask);
-    }
     for (const player of room.players.values()) {
       this.#io
         .to(this.#playerRoom(player.id))
         .emit("state.snapshot", projectForPlayer(room, player));
+    }
+    const audioLeader =
+      this.#audioLeaderId === null ? undefined : this.#io.sockets.sockets.get(this.#audioLeaderId);
+    if (audioLeader !== undefined && room.audio.currentTask !== null) {
+      audioLeader.emit("audio.task", room.audio.currentTask);
     }
   }
 
@@ -109,49 +149,51 @@ export class RealtimeGateway {
         if (this.sessions.has(principal.token)) next();
         else socket.disconnect(true);
       });
-      this.#audioLeaderId ??= socket.id;
-      socket.emit("audio.leader", { active: this.#audioLeaderId === socket.id });
       socket.once("disconnect", () => {
         this.#judgeConnections.delete(socket.id);
-        if (this.#audioLeaderId !== socket.id) return;
-        const activeRoom = this.rooms.getActive();
-        this.#audioLeaderId = null;
-        for (const [id, token] of this.#judgeConnections) {
-          const successor = this.#io.sockets.sockets.get(id);
-          if (!successor?.connected || !this.sessions.has(token)) continue;
-          this.#audioLeaderId = id;
-          successor.emit("audio.leader", { active: true });
-          if (activeRoom?.audio.currentTask)
-            successor.emit("audio.task", activeRoom.audio.currentTask);
-          return;
-        }
-        if (activeRoom !== null) void this.games.handleJudgeDisconnected(activeRoom.roomId);
+        const active = this.rooms.getActive();
+        if (!active || this.#audioLeaderId !== socket.id) return;
+        this.#electSpeaker(active);
+        if (!this.#audioLeaderId) void this.games.handleJudgeDisconnected(active.roomId);
+        else this.broadcastRoom(active);
       });
       this.#registerJudgeCommands(app, socket);
+      this.#registerAudioCommands(app, socket);
       const room = this.rooms.getActive();
-      if (room !== null) {
-        void socket.join(this.#judgeRoom(room.roomId));
-        socket.emit("state.snapshot", projectForJudge(room));
-        if (this.#audioLeaderId === socket.id && room.audio.currentTask !== null)
-          socket.emit("audio.task", room.audio.currentTask);
-      }
+      if (room) this.broadcastRoom(room);
       return;
     }
 
     if (principal.kind !== "player") return;
     const { room, player } = principal;
     this.#registerPlayerCommands(app, socket, player.id);
+    this.#registerAudioCommands(app, socket);
+    socket.on("audio.enable", () => {
+      if (
+        this.rooms.getActive() !== room ||
+        !room.players.has(player.id) ||
+        !room.config.audioSeats.length
+      )
+        return;
+      const emergency = room.status === "playing" && room.waitingForAudio && !room.speakerSeat;
+      if (!room.config.audioSeats.includes(player.seat) && !emergency) return;
+      this.#enabledPlayers.set(socket.id, player.id);
+      socket.emit("audio.enabled");
+      this.broadcastRoom(room);
+    });
     void socket.join(this.#playerRoom(player.id));
     const connectionCount = (this.#playerConnections.get(player.id) ?? 0) + 1;
     this.#playerConnections.set(player.id, connectionCount);
     const updatedRoom = this.rooms.setPlayerOnline(room.roomId, player.id, true) ?? room;
-    socket.emit("state.snapshot", projectForPlayer(updatedRoom, player));
+
     this.broadcastRoom(updatedRoom);
 
     socket.once("disconnect", () => {
+      this.#enabledPlayers.delete(socket.id);
       const remaining = Math.max(0, (this.#playerConnections.get(player.id) ?? 1) - 1);
       if (remaining > 0) {
         this.#playerConnections.set(player.id, remaining);
+        if (this.rooms.getActive() === room) this.broadcastRoom(room);
         return;
       }
       this.#playerConnections.delete(player.id);
@@ -165,6 +207,15 @@ export class RealtimeGateway {
     socket.on("judge.game_start", (raw: unknown, acknowledge?: Acknowledge) => {
       void this.#handle(app, acknowledge, () => this.games.start(clientCommandSchema.parse(raw)));
     });
+    socket.on("judge.pause", (raw: unknown, acknowledge?: Acknowledge) => {
+      void this.#handle(app, acknowledge, () => this.games.pause(clientCommandSchema.parse(raw)));
+    });
+    socket.on("judge.resume", (raw: unknown, acknowledge?: Acknowledge) => {
+      void this.#handle(app, acknowledge, () => this.games.resume(clientCommandSchema.parse(raw)));
+    });
+  }
+
+  #registerAudioCommands(app: FastifyInstance, socket: Socket): void {
     socket.on("audio.received", (raw: unknown, acknowledge?: Acknowledge) => {
       if (!this.#requireAudioLeader(socket, acknowledge)) return;
       void this.#handle(app, acknowledge, async () => {
@@ -186,14 +237,10 @@ export class RealtimeGateway {
       void this.#handle(app, acknowledge, async () => {
         const command = clientCommandSchema.parse(raw);
         const payload = audioTaskFailurePayloadSchema.parse(command.payload);
-        return this.games.failAudio(command, payload.taskId, payload.errorCode);
+        return this.games.failAudio(command, payload.taskId, payload.errorCode, () => {
+          if (this.#enabledPlayers.delete(socket.id)) socket.emit("audio.disabled");
+        });
       });
-    });
-    socket.on("judge.pause", (raw: unknown, acknowledge?: Acknowledge) => {
-      void this.#handle(app, acknowledge, () => this.games.pause(clientCommandSchema.parse(raw)));
-    });
-    socket.on("judge.resume", (raw: unknown, acknowledge?: Acknowledge) => {
-      void this.#handle(app, acknowledge, () => this.games.resume(clientCommandSchema.parse(raw)));
     });
   }
 

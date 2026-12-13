@@ -9,7 +9,7 @@ const playerSources = [
   new URL("./components/CountdownTimer.vue", import.meta.url),
 ];
 
-describe("player application remains silent", () => {
+describe("player views delegate playback to the authorized queue", () => {
   it("does not create browser audio objects or reference game audio assets", async () => {
     const source = (await Promise.all(playerSources.map((file) => readFile(file, "utf8")))).join(
       "\n",

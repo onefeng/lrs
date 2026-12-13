@@ -117,6 +117,10 @@ export async function registerRoomRoutes(
           error: { code: "PLAYER_NOT_FOUND", message: roomErrorMessages.PLAYER_NOT_FOUND },
         });
       }
+      if (room.config.hosting === "auto" && room.status === "playing")
+        return reply
+          .status(403)
+          .send({ ok: false, error: { code: "FORBIDDEN", message: "自动主持期间不能查看身份" } });
       if (player.role === null) {
         return reply.status(409).send({
           ok: false,

@@ -33,6 +33,7 @@ type RoomRuntime = {
   results: CommandResultCache;
   scheduler: DeadlineScheduler;
   reminderScheduler: DeadlineScheduler;
+  startScheduler: DeadlineScheduler;
 };
 
 type ExecuteOptions = {
@@ -89,10 +90,68 @@ export class GameService {
 
   start(command: ClientCommand): Promise<GameCommandAck> {
     return this.#execute(command, {}, (room) => {
-      this.machine.start(room);
-      room.audio.currentTask = null;
-      room.audio.completedPhaseInstanceIds.clear();
-      room.audio.errorCode = null;
+      if (room.config.hosting === "auto") throw new RoundMachineError("FORBIDDEN_ACTION");
+      if (room.config.audioSeats.length && !room.speakerSeat)
+        throw new RoundMachineError("PLAYERS_NOT_READY");
+      this.#startRound(room);
+    });
+  }
+
+  #startRound(room: RoomRecord): void {
+    this.machine.start(room);
+    room.startAt = null;
+    room.audio.currentTask = null;
+    room.audio.completedPhaseInstanceIds.clear();
+    room.audio.errorCode = null;
+  }
+
+  #canAutoStart(room: RoomRecord): boolean {
+    return (
+      room.config.hosting === "auto" &&
+      (room.status === "waiting" || room.status === "round_ended") &&
+      room.speakerSeat !== null &&
+      room.players.size === room.capacity &&
+      [...room.players.values()].every((player) => player.online && player.ready)
+    );
+  }
+
+  syncHosting(room: RoomRecord): void {
+    const runtime = this.#runtime(room.roomId);
+    if (room.status === "playing" && room.config.audioSeats.length) {
+      if (!room.speakerSeat && room.round?.phase !== "paused") {
+        room.waitingForAudio = true;
+        this.machine.pause(room);
+        this.#reschedule(room);
+      } else if (room.speakerSeat && room.waitingForAudio) {
+        room.waitingForAudio = false;
+        room.audio.errorCode = null;
+        this.machine.resume(room);
+        this.#reschedule(room);
+      }
+    }
+    if (!this.#canAutoStart(room)) {
+      if (room.startAt !== null) {
+        runtime.startScheduler.cancel();
+        room.startAt = null;
+        room.version++;
+      }
+      return;
+    }
+    if (room.startAt !== null) return;
+    const deadline = Date.now() + 5000;
+    room.startAt = deadline;
+    room.version++;
+    runtime.startScheduler.schedule(deadline, () => {
+      void runtime.queue.enqueue(() => {
+        if (
+          this.rooms.getActive() !== room ||
+          room.startAt !== deadline ||
+          !this.#canAutoStart(room)
+        )
+          return;
+        this.#startRound(room);
+        this.publishExternalChange(room);
+      });
     });
   }
 
@@ -123,13 +182,21 @@ export class GameService {
     });
   }
 
-  failAudio(command: ClientCommand, taskId: string, errorCode: string): Promise<GameCommandAck> {
+  failAudio(
+    command: ClientCommand,
+    taskId: string,
+    errorCode: string,
+    withdraw?: () => void,
+  ): Promise<GameCommandAck> {
     return this.#execute(command, { requirePhase: true, allowVersionDrift: true }, (room) => {
       const currentTask = room.audio.currentTask;
       if (currentTask === null || currentTask.taskId !== taskId) {
         throw new RoundMachineError("INVALID_PHASE");
       }
+      withdraw?.();
       room.audio.errorCode = errorCode;
+      if (room.config.audioSeats.length && room.round?.phase !== "paused")
+        room.waitingForAudio = true;
       if (room.round?.phase !== "paused") this.machine.pause(room);
     });
   }
@@ -153,6 +220,8 @@ export class GameService {
 
   resume(command: ClientCommand): Promise<GameCommandAck> {
     return this.#execute(command, { requirePhase: true }, (room) => {
+      if (room.config.audioSeats.length && !room.speakerSeat)
+        throw new RoundMachineError("PLAYERS_NOT_READY");
       room.audio.errorCode = null;
       this.machine.resume(room);
     });
@@ -165,7 +234,10 @@ export class GameService {
   ): Promise<GameCommandAck> {
     return this.#execute(
       command,
-      action.type === "remark"
+      action.type === "remark" ||
+        (action.type === "ready" &&
+          command.phaseInstanceId === undefined &&
+          this.rooms.find(command.roomId)?.status === "waiting")
         ? { allowVersionDrift: true }
         : { requirePhase: true, allowVersionDrift: true },
       (room) => {
@@ -220,6 +292,7 @@ export class GameService {
     for (const runtime of this.#runtimes.values()) {
       runtime.scheduler.cancel();
       runtime.reminderScheduler.cancel();
+      runtime.startScheduler.cancel();
     }
     this.#runtimes.clear();
   }
@@ -340,6 +413,7 @@ export class GameService {
         results: new CommandResultCache(),
         scheduler: this.schedulerFactory(),
         reminderScheduler: this.schedulerFactory(),
+        startScheduler: this.schedulerFactory(),
       };
       this.#runtimes.set(roomId, runtime);
     }

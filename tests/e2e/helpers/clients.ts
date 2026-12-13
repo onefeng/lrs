@@ -18,6 +18,7 @@ export async function createRoom(
   roomId: string,
   gameModeId:
     "standard_5" | "white_wolf_fox_reviver_7" | "standard_6" | "wild_child_6" | "standard_7",
+  hosting: "manual" | "auto" = "manual",
 ): Promise<void> {
   // The test server owns a single room. Reset it before each independent scenario.
   const path = "/api/v1/rooms/" + roomId;
@@ -34,6 +35,7 @@ export async function createRoom(
       ).ok(),
     ).toBe(true);
   }
+  await page.getByLabel("主持模式").selectOption(hosting);
   await page.getByLabel("房间号").fill(roomId);
   await page.getByLabel("游戏模式").selectOption(gameModeId);
   await page.getByRole("button", { name: "创建房间" }).click();

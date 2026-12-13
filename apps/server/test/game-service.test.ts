@@ -13,7 +13,10 @@ function createRoom(options: { full?: boolean } = {}): {
   room: RoomRecord;
 } {
   const rooms = new RoomRepository();
-  const room = rooms.create("42", gameConfigSchema.parse({ gameModeId: "standard_6" }));
+  const room = rooms.create(
+    "42",
+    gameConfigSchema.parse({ gameModeId: "standard_6", hosting: "manual", audioSeats: [] }),
+  );
   if (options.full !== false) {
     for (let index = 0; index < 6; index += 1) rooms.join("42");
   }
@@ -291,5 +294,44 @@ it("preserves blocking audio after rejected starts and late completions during p
   await service.resume(command(room));
   expect((await service.completeAudio(command(room), task.taskId)).ok).toBe(true);
   expect(room.round?.phase).toBe("wolves_open_audio");
+  service.dispose();
+});
+
+it("requires five uninterrupted seconds of readiness, presence and audio on every automatic round", async () => {
+  vi.useFakeTimers();
+  const rooms = new RoomRepository();
+  const room = rooms.create("42", gameConfigSchema.parse({ gameModeId: "standard_5" }));
+  const service = deterministicService(rooms);
+  service.setBroadcaster((current) => service.syncHosting(current));
+  for (let n = 0; n < 5; n++) rooms.join("42");
+  for (const player of room.players.values()) {
+    player.online = true;
+    await service.submitAction(player.id, command(room), { type: "ready", ready: true });
+  }
+  expect(room.startAt).toBeNull();
+  expect(await service.start(command(room))).toMatchObject({
+    ok: false,
+    error: { code: "FORBIDDEN" },
+  });
+  room.speakerSeat = 1;
+  service.syncHosting(room);
+  await vi.advanceTimersByTimeAsync(4999);
+  const first = [...room.players.values()][0]!;
+  first.online = false;
+  service.syncHosting(room);
+  expect(room.startAt).toBeNull();
+  first.online = true;
+  service.syncHosting(room);
+  await vi.advanceTimersByTimeAsync(4999);
+  expect(room.status).toBe("waiting");
+  await vi.advanceTimersByTimeAsync(1);
+  expect(room.status).toBe("playing");
+  expect(first.ready).toBe(false);
+  room.status = "round_ended";
+  room.round!.phase = "round_ended";
+  for (const player of room.players.values())
+    await service.submitAction(player.id, command(room), { type: "ready", ready: true });
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(room.round?.roundNumber).toBe(2);
   service.dispose();
 });

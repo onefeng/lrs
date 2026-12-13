@@ -4,6 +4,7 @@ import { io, type Socket } from "socket.io-client";
 
 import type {
   ApiError,
+  AudioTask,
   ClientCommand,
   PlayerActionPayload,
   PlayerRoomView,
@@ -11,9 +12,12 @@ import type {
   SeatNumber,
 } from "@lrs/protocol";
 
+import { judgeSnapshotNotices } from "../lib/judge-notices";
+import { JudgeAudioQueue } from "../lib/audio-queue";
 import { apiRequest, errorMessage } from "../lib/api";
 import { createCommandId } from "../lib/uuid";
 
+const AUDIO_KEY = "lrs.player.audio-enabled";
 const TOKEN_KEY = "lrs.player.resume-token";
 
 type SessionView =
@@ -31,6 +35,51 @@ export const usePlayerStore = defineStore("player", () => {
   const error = ref("");
   let socket: Socket | null = null;
 
+  const audioEnabled = ref(sessionStorage.getItem(AUDIO_KEY) === "yes");
+  const audioLeader = ref(false);
+  const testing = ref(false);
+  const audioQueue = new JudgeAudioQueue({
+    received: (task) => audioAck("audio.received", task),
+    completed: (task) => audioAck("audio.completed", task),
+    failed: (task, errorCode) => audioAck("audio.failed", task, errorCode),
+  });
+  async function audioAck(event: string, task: AudioTask, errorCode?: string) {
+    const state = snapshot.value;
+    if (
+      !socket?.connected ||
+      !state ||
+      !audioLeader.value ||
+      state.phaseInstanceId !== task.phaseInstanceId
+    )
+      return;
+    const result = await emitWithAck(socket, event, {
+      roomId: state.roomId,
+      expectedVersion: state.version,
+      commandId: createCommandId(),
+      phaseInstanceId: task.phaseInstanceId,
+      payload: { taskId: task.taskId, errorCode },
+    });
+    if (!result.ok && snapshot.value?.phaseInstanceId === task.phaseInstanceId)
+      throw new Error(result.error.message);
+  }
+  async function enableAudio() {
+    const current = socket;
+    testing.value = true;
+    error.value = "";
+    try {
+      await audioQueue.test();
+      if (current === socket && current?.connected) current.emit("audio.enable");
+    } catch {
+      error.value = "无法播放测试音，请检查浏览器权限并重试。";
+    } finally {
+      testing.value = false;
+    }
+  }
+  function stopAudio() {
+    audioLeader.value = false;
+    audioQueue.setEnabled(false);
+    audioQueue.clearPending();
+  }
   const hasSession = computed(() => resumeToken.value !== null);
 
   async function restore(): Promise<boolean> {
@@ -77,10 +126,34 @@ export const usePlayerStore = defineStore("player", () => {
     });
     socket.on("connect", () => {
       connected.value = true;
+      if (audioEnabled.value) socket?.emit("audio.enable");
       connecting.value = false;
       error.value = "";
     });
+    socket.on("audio.enabled", () => {
+      audioEnabled.value = true;
+      sessionStorage.setItem(AUDIO_KEY, "yes");
+    });
+    socket.on("audio.disabled", () => {
+      audioEnabled.value = false;
+      sessionStorage.removeItem(AUDIO_KEY);
+      stopAudio();
+      error.value = "播放失败，请重新启用语音。";
+    });
+    socket.on("audio.leader", ({ active }) => {
+      if (!active) {
+        stopAudio();
+        return;
+      }
+      audioLeader.value = true;
+      audioQueue.setEnabled(snapshot.value?.phase !== "paused");
+    });
+    socket.on("audio.task", (task: AudioTask) => {
+      if (audioLeader.value && snapshot.value?.phaseInstanceId === task.phaseInstanceId)
+        audioQueue.enqueue(task);
+    });
     socket.on("disconnect", () => {
+      stopAudio();
       connected.value = false;
       connecting.value = false;
     });
@@ -90,7 +163,19 @@ export const usePlayerStore = defineStore("player", () => {
       error.value = cause.message;
     });
     socket.on("state.snapshot", (next: PlayerRoomView) => {
+      const previous = snapshot.value;
       snapshot.value = next;
+      if (next.status !== "playing" && !next.audioSeats.includes(next.self.seat)) {
+        audioEnabled.value = false;
+        sessionStorage.removeItem(AUDIO_KEY);
+      }
+      if (previous && audioLeader.value) {
+        for (const file of judgeSnapshotNotices(previous, next))
+          void audioQueue.announce(file).catch(() => undefined);
+      }
+      audioQueue.retainPhase(next.phaseInstanceId);
+      if (audioLeader.value && next.phase !== previous?.phase)
+        audioQueue.setEnabled(next.phase !== "paused");
     });
     socket.on("player.kicked", (payload: { message?: unknown }) => {
       clearSession();
@@ -104,7 +189,7 @@ export const usePlayerStore = defineStore("player", () => {
       socket === null ||
       !connected.value ||
       state === null ||
-      (state.phaseInstanceId === null && payload.type !== "remark")
+      (state.phaseInstanceId === null && payload.type !== "remark" && payload.type !== "ready")
     ) {
       throw new Error("连接尚未就绪，请稍后重试");
     }
@@ -130,6 +215,9 @@ export const usePlayerStore = defineStore("player", () => {
   }
 
   function clearSession(): void {
+    stopAudio();
+    audioEnabled.value = false;
+    sessionStorage.removeItem(AUDIO_KEY);
     socket?.disconnect();
     socket = null;
     connecting.value = false;
@@ -146,6 +234,10 @@ export const usePlayerStore = defineStore("player", () => {
     submitting,
     error,
     hasSession,
+    audioLeader,
+    audioEnabled,
+    enableAudio,
+    testing,
     restore,
     join,
     submit,

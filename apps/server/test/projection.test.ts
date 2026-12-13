@@ -58,7 +58,9 @@ describe("room projections", () => {
       whiteWolf: null,
       witch: null,
     });
-    expect(player.players).toEqual([{ seat: 1, remark: "小明", alive: true }]);
+    expect(player.players).toEqual([
+      { seat: 1, remark: "小明", alive: true, online: false, ready: false },
+    ]);
     expect(player.history).toEqual([]);
 
     for (const view of [anonymous, judge, player]) {

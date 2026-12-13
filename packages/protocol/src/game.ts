@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { GAME_MODE_IDS, ROLE_IDS } from "./game-catalog.js";
+import { GAME_MODE_DEFINITIONS, GAME_MODE_IDS, ROLE_IDS } from "./game-catalog.js";
 
 export { GAME_MODE_DEFINITIONS } from "./game-catalog.js";
 export type { GameCapacity, GameModeId, Role } from "./game-catalog.js";
@@ -71,16 +71,25 @@ export type GamePhase = z.infer<typeof gamePhaseSchema>;
 export const lastWordsModeSchema = z.enum(["standard", "greedy"]);
 export type LastWordsMode = z.infer<typeof lastWordsModeSchema>;
 
-export const gameConfigSchema = z.object({
-  gameModeId: gameModeIdSchema,
-  lastWordsMode: lastWordsModeSchema.default("standard"),
-  wolvesActionSeconds: z.number().int().positive().default(60),
-  witchActionSeconds: z.number().int().positive().default(60),
-  seerActionSeconds: z.number().int().positive().default(60),
-  foxActionSeconds: z.number().int().positive().default(60),
-  reviverActionSeconds: z.number().int().positive().default(60),
-  hunterActionSeconds: z.number().int().positive().default(30),
-  speechSeconds: z.number().int().positive().default(120),
-  voteSeconds: z.number().int().positive().default(30),
-});
+export const gameConfigSchema = z
+  .object({
+    gameModeId: gameModeIdSchema,
+    hosting: z.enum(["auto", "manual"]).default("auto"),
+    audioSeats: z.array(seatNumberSchema).max(7).default([1, 2]),
+    lastWordsMode: lastWordsModeSchema.default("standard"),
+    wolvesActionSeconds: z.number().int().positive().default(60),
+    witchActionSeconds: z.number().int().positive().default(60),
+    seerActionSeconds: z.number().int().positive().default(60),
+    foxActionSeconds: z.number().int().positive().default(60),
+    reviverActionSeconds: z.number().int().positive().default(60),
+    hunterActionSeconds: z.number().int().positive().default(30),
+    speechSeconds: z.number().int().positive().default(120),
+    voteSeconds: z.number().int().positive().default(30),
+  })
+  .refine(
+    ({ audioSeats, hosting, gameModeId }) =>
+      (hosting === "manual" || audioSeats.length > 0) &&
+      new Set(audioSeats).size === audioSeats.length &&
+      audioSeats.every((seat) => seat <= GAME_MODE_DEFINITIONS[gameModeId].capacity),
+  );
 export type GameConfig = z.infer<typeof gameConfigSchema>;

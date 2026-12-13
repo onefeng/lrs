@@ -15,6 +15,8 @@ describe("protocol schemas", () => {
   it("applies the documented timer defaults", () => {
     expect(gameConfigSchema.parse({ gameModeId: "standard_5" })).toEqual({
       gameModeId: "standard_5",
+      hosting: "auto",
+      audioSeats: [1, 2],
       lastWordsMode: "standard",
       wolvesActionSeconds: 60,
       witchActionSeconds: 60,

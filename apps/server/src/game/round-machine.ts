@@ -395,14 +395,14 @@ export class RoundMachine {
   }
 
   setReady(room: RoomRecord, playerId: string, ready: boolean): void {
-    const round = this.#requirePhase(room, "round_ended");
+    if (room.status !== "waiting" || room.config.hosting !== "auto")
+      this.#requirePhase(room, "round_ended");
     const player = room.players.get(playerId);
     if (player === undefined) throw new RoundMachineError("FORBIDDEN_ACTION");
     if (player.ready !== ready) {
       player.ready = ready;
       room.version += 1;
     }
-    void round;
   }
 
   timeout(room: RoomRecord): void {

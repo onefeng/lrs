@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 
 import type { PlayerActionPayload, SeatNumber } from "@lrs/protocol";
@@ -12,6 +12,27 @@ import { usePlayerStore } from "../stores/player";
 
 const player = usePlayerStore();
 const router = useRouter();
+let wakeLock: WakeLockSentinel | undefined;
+async function syncWakeLock() {
+  if (!player.audioLeader || document.hidden) {
+    await wakeLock?.release();
+    wakeLock = undefined;
+    return;
+  }
+  if (!navigator.wakeLock || (wakeLock && !wakeLock.released)) return;
+  const lock = await navigator.wakeLock.request("screen").catch(() => undefined);
+  if (!player.audioLeader || document.hidden) await lock?.release();
+  else wakeLock = lock;
+}
+watch(() => player.audioLeader, syncWakeLock);
+onMounted(() => {
+  document.addEventListener("visibilitychange", syncWakeLock);
+  void syncWakeLock();
+});
+onBeforeUnmount(() => {
+  document.removeEventListener("visibilitychange", syncWakeLock);
+  void wakeLock?.release();
+});
 const selectedTarget = ref<SeatNumber | null>(null);
 const targetChosen = ref(false);
 const witchChoice = ref<"antidote" | "none" | "poison" | null>(null);
@@ -119,12 +140,87 @@ async function leave(): Promise<void> {
           <span class="connection-dot" :class="{ online: player.connected }">
             {{ player.connected ? "已连接" : "连接中断" }}
           </span>
-          <CountdownTimer :deadline-at="state.deadlineAt" :server-now="state.serverNow" />
+          <CountdownTimer
+            :deadline-at="state.startAt ?? state.deadlineAt"
+            :server-now="state.serverNow"
+          />
         </div>
       </header>
 
       <p v-if="player.error" class="error-banner page-message">{{ player.error }}</p>
 
+      <section
+        v-if="
+          state.audioSeats.length &&
+          (state.status !== 'playing' ||
+            player.audioLeader ||
+            !state.speakerSeat ||
+            state.audioSeats.includes(state.self.seat))
+        "
+        class="card player-card"
+      >
+        <p class="eyebrow">单设备语音 · {{ state.audioSeats.join(" → ") }} 号</p>
+        <h2>
+          {{
+            player.audioLeader
+              ? "本机正在主持"
+              : state.speakerSeat
+                ? state.speakerSeat + " 号正在主持"
+                : "等待启用语音"
+          }}
+        </h2>
+        <p v-if="player.audioLeader" class="muted">请保持页面在前台，避免锁屏。出局后仍需播放。</p>
+        <p v-else-if="player.audioEnabled" class="muted">本机已待命，播放设备断线时自动接管。</p>
+        <button
+          v-else-if="
+            state.audioSeats.includes(state.self.seat) ||
+            (state.phase === 'paused' && !state.speakerSeat)
+          "
+          class="secondary-button full-button"
+          :disabled="player.testing || !player.connected"
+          @click="player.enableAudio"
+        >
+          {{
+            player.testing
+              ? "正在播放测试音…"
+              : state.phase === "paused" && !state.speakerSeat
+                ? "接管语音"
+                : "启用语音"
+          }}
+        </button>
+      </section>
+      <section
+        v-if="state.hosting === 'auto' && state.status !== 'playing'"
+        class="card player-card"
+      >
+        <p class="eyebrow">
+          自动主持 · 已准备 {{ state.players.filter((p) => p.ready).length }} / {{ state.capacity }}
+        </p>
+        <h2>{{ state.startAt ? "游戏即将开始" : "全员在线并准备后 5 秒开局" }}</h2>
+        <div class="mini-seat-grid">
+          <span
+            v-for="p in state.players"
+            :key="p.seat"
+            class="mini-seat"
+            :class="{ dead: !p.online }"
+            >{{ p.seat }}号 {{ p.remark }} ·
+            {{ !p.online ? "离线" : p.ready ? "已准备" : "未准备" }}</span
+          >
+        </div>
+        <button
+          class="primary-button full-button"
+          :disabled="player.submitting || !player.connected"
+          @click="submit({ type: 'ready', ready: !state.self.ready })"
+        >
+          {{
+            state.self.ready
+              ? "取消准备"
+              : state.status === "waiting"
+                ? "我已准备"
+                : "再来一局 / 已准备"
+          }}
+        </button>
+      </section>
       <section v-if="state.status === 'waiting'" class="card player-card remark-card">
         <div>
           <p class="eyebrow">玩家备注</p>
@@ -677,6 +773,7 @@ async function leave(): Promise<void> {
           </div>
         </div>
         <button
+          v-if="state.hosting === 'manual'"
           class="primary-button full-button"
           type="button"
           :disabled="player.submitting"

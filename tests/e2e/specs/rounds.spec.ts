@@ -256,3 +256,47 @@ test("audio failure, duplicate start, leader handoff, reconnect, room reset and 
     await closePlayers(clients);
   }
 });
+
+test("automatic host starts without a judge and transfers playback to one player at a time", async ({
+  page,
+  browser,
+}) => {
+  await createRoom(page, "42", "standard_5", "auto");
+  const clients = await joinPlayers(browser, "42", 5);
+  const first = clients[0]!.page,
+    backup = clients[1]!.page,
+    observer = clients[2]!.page;
+  try {
+    for (const { page: client } of clients) {
+      await client.evaluate(() => {
+        HTMLMediaElement.prototype.play = async function () {
+          if (!this.src.endsWith("audio_test.m4a")) sessionStorage.setItem("played", "yes");
+          queueMicrotask(() => this.dispatchEvent(new Event("ended")));
+        };
+      });
+    }
+    await Promise.all(clients.map((p) => button(p.page, "我已准备").click()));
+    await expect(observer.getByText("游戏即将开始")).toHaveCount(0);
+    await expect(button(observer, "启用语音")).toHaveCount(0);
+    await button(first, "启用语音").click();
+    await button(backup, "启用语音").click();
+    await expect(observer.getByText("游戏即将开始")).toBeVisible();
+    await button(observer, "取消准备").click();
+    await expect(observer.getByText("游戏即将开始")).toHaveCount(0);
+    const request = page.context().request;
+    await page.close();
+    await button(observer, "我已准备").click();
+    await expect(observer.locator(".phase-summary h2")).toHaveText("狼人行动", { timeout: 10000 });
+    expect((await request.get("/api/v1/rooms/42/players/1/role")).status()).toBe(403);
+    expect(await first.evaluate(() => sessionStorage.getItem("played"))).toBe("yes");
+    expect(await backup.evaluate(() => sessionStorage.getItem("played"))).toBeNull();
+    await first.close();
+    await expect(backup.getByText("本机正在主持")).toBeVisible();
+    await backup.close();
+    await expect(observer.locator(".phase-summary h2")).toHaveText("游戏已暂停");
+    await button(observer, "接管语音").click();
+    await expect(observer.locator(".phase-summary h2")).toHaveText("狼人行动");
+  } finally {
+    await closePlayers(clients);
+  }
+});
