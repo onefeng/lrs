@@ -271,12 +271,12 @@ async function leave(): Promise<void> {
         class="card player-card result-card"
       >
         <p class="eyebrow">狐狸状态</p>
-        <h2>已成功反转 {{ state.self.fox.successfulReversals }} 次查验</h2>
+        <h2>妖言已生效 {{ state.self.fox.successfulReversals }} 次</h2>
         <p v-if="state.self.fox.canReverse" class="muted">
-          你免疫普通狼刀，预言家通常会查验为好人。存活至阵营结算且至少成功反转一次即可独立获胜。
+          你免疫普通狼刀，通常会被查验为好人。只要妖言生效过，且你在阵营结算时仍存活，即可独立获胜。
         </p>
         <p v-else class="muted">
-          复活后反转与狼刀免疫均已失效；此前成功反转的次数仍保留，并可用于独立胜利判定。
+          复活后无法再施展妖言，也不再免疫普通狼刀。此前妖言的生效次数仍计入独立胜利判定。
         </p>
       </section>
 
@@ -467,9 +467,11 @@ async function leave(): Promise<void> {
         "
         class="card player-card action-card"
       >
-        <p class="eyebrow">狐狸行动</p>
-        <h2>选择本夜要反转查验结果的玩家</h2>
-        <p class="muted">可选择自己，也可不反转。只有预言家本夜恰好查验该目标才算成功。</p>
+        <p class="eyebrow">狐狸 · 妖言</p>
+        <h2>今晚要对谁施展妖言？</h2>
+        <p class="muted">
+          可以选择自己。若预言家今晚查验你选中的玩家，妖言便会生效，预言家将看到相反的结果。
+        </p>
         <div class="target-grid">
           <button
             v-for="seat in state.self.selectableTargets"
@@ -489,7 +491,7 @@ async function leave(): Promise<void> {
             :disabled="state.self.actionSubmitted || player.submitting"
             @click="chooseTarget(null)"
           >
-            不反转
+            本夜不使用妖言
           </button>
         </div>
         <button

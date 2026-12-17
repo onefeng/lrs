@@ -272,7 +272,7 @@ async function logout(): Promise<void> {
           <input v-model.number="config.seerActionSeconds" type="number" min="5" max="600" />
         </label>
         <label class="field compact-field">
-          <span>狐狸行动（秒）</span>
+          <span>狐狸 · 妖言（秒）</span>
           <input v-model.number="config.foxActionSeconds" type="number" min="5" max="600" />
         </label>
         <label class="field compact-field">
@@ -533,7 +533,7 @@ async function logout(): Promise<void> {
                 <input v-model.number="config.seerActionSeconds" type="number" min="5" max="600" />
               </label>
               <label class="field compact-field">
-                <span>狐狸行动（秒）</span>
+                <span>狐狸 · 妖言（秒）</span>
                 <input v-model.number="config.foxActionSeconds" type="number" min="5" max="600" />
               </label>
               <label class="field compact-field">

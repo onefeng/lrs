@@ -48,7 +48,7 @@ export const phaseLabels: Record<GamePhase, string> = {
   witch_action: "女巫行动",
   witch_close_audio: "女巫请闭眼",
   fox_open_audio: "狐狸请睁眼",
-  fox_action: "狐狸行动",
+  fox_action: "狐狸 · 妖言",
   fox_close_audio: "狐狸请闭眼",
   seer_open_audio: "预言家请睁眼",
   seer_action: "预言家行动",
